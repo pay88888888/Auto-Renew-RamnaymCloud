@@ -8,7 +8,6 @@ RamnaymCloud 免费服务自动续期 (GitHub Actions + SeleniumBase)
 环境变量 (GitHub Secrets):
     USERNAME     必填, RamnaymCloud 用户名或邮箱
     PASSWORD     必填, 登录密码
-    SERVICE_ID   可选, 服务 ID, 默认 2958
     TG_BOT_TOKEN 可选, Telegram Bot Token (通知)
     TG_CHAT_ID   可选, Telegram Chat ID (通知)
 """
@@ -24,7 +23,7 @@ from seleniumbase import SB
 BASE_URL = "https://ramnaymcloud.com"
 USERNAME = os.environ.get("USERNAME", "").strip()
 PASSWORD = os.environ.get("PASSWORD", "")
-SERVICE_ID = os.environ.get("SERVICE_ID", "2958").strip() or "2958"
+SERVICE_ID = "2958"  # 服务 ID 写死, 换服务改这里
 TG_BOT_TOKEN = os.environ.get("TG_BOT_TOKEN", "").strip()
 TG_CHAT_ID = os.environ.get("TG_CHAT_ID", "").strip()
 

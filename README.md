@@ -10,7 +10,6 @@
 |--------------|----------|----------------------------------------|
 | USERNAME     | ✅ 必填  | 登录用户名或邮箱                        |
 | PASSWORD     | ✅ 必填  | 登录密码                                |
-| SERVICE_ID   | ❌ 可选  | 服务 ID，不填默认 2958                  |
 | TG_BOT_TOKEN | ❌ 可选  | Telegram Bot Token（用于发送通知）      |
 | TG_CHAT_ID   | ❌ 可选  | Telegram Chat ID（接收通知的用户或群组）|
 
