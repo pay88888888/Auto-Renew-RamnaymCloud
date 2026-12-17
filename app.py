@@ -168,10 +168,8 @@ def click_turnstile(sb) -> bool:
 
 
 def solve_turnstile(sb, timeout=150) -> bool:
-    """赞助页流程: 倒计时 20 秒后 Continue 按钮自动解锁, 点一次,
-    弹窗里出现 Turnstile 再点复选框, 成功返回 True。
-    注意: challenges.cloudflare.com 的脚本在页面源码里一开始就有,
-    不能拿它判断弹窗出现, 要看 cf-turnstile-response 输入框。"""
+    """赞助页流程: 倒计时结束后点 Continue, 弹窗里点 Turnstile 复选框。
+    注意弹窗里的按钮叫 Continue & Renew Hosting, 验证没过之前不能点它。"""
     start = time.time()
     clicked_continue = False
     attempts = 0
@@ -179,15 +177,12 @@ def solve_turnstile(sb, timeout=150) -> bool:
         if turnstile_token(sb):
             print("[+] Turnstile 已通过")
             return True
-        has_widget = js(sb, """
-            return document.querySelector(
-                'input[name="cf-turnstile-response"], .cf-turnstile') !== null;
-        """, False)
-        if clicked_continue and has_widget:
+        coords = js(sb, TS_COORDS_JS, None)
+        if coords:
             if attempts >= 3:
                 break
             attempts += 1
-            print(f"[*] 发现 Turnstile, 第 {attempts} 次点击复选框...")
+            print(f"[*] 发现 Turnstile {coords}, 第 {attempts} 次点击复选框...")
             click_turnstile(sb)
             for _ in range(10):
                 time.sleep(3)
@@ -201,9 +196,13 @@ def solve_turnstile(sb, timeout=150) -> bool:
             for sel in ('button:contains("Continue")', 'a:contains("Continue")'):
                 try:
                     if sb.is_element_visible(sel):
-                        text = sb.get_text(sel)
+                        text = sb.get_text(sel).strip()
                         if "Locked" in text:
                             print("[*] Continue 还锁定中, 等倒计时...")
+                            break
+                        if "Renew" in text:
+                            # 已经是弹窗了, 等 Turnstile 渲染出来
+                            clicked_continue = True
                             break
                         print(f"[*] 点击 {text!r}")
                         sb.click(sel, timeout=5)
@@ -227,13 +226,12 @@ def solve_turnstile(sb, timeout=150) -> bool:
                          + ' src=' + (ifr[i].src || '').slice(0, 80));
             }
             out.push('token input: ' + !!document.querySelector('input[name="cf-turnstile-response"]'));
-            out.push('body text: ' + document.body.innerText.slice(0, 300).replace(/\n/g, ' | '));
+            out.push('body: ' + document.body.innerText.slice(0, 400).replace(/\n+/g, ' | '));
             return out.join('\n');
         """, "")
-        for line in str(diag).splitlines():
-            print("   [diag] " + line)
-    except Exception:
-        pass
+        print("[diag] " + str(diag).replace("\n", "\n[diag] "))
+    except Exception as e:
+        print(f"[diag] 诊断失败: {e}")
     return False
 
 
