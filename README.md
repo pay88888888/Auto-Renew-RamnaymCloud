@@ -10,7 +10,8 @@
 |--------------|----------|----------------------------------------|
 | USERNAME     | ✅ 必填  | 登录用户名或邮箱                        |
 | PASSWORD     | ✅ 必填  | 登录密码                                |
-| SERVICE_ID   | ❌ 可选  | 服务 ID，不填默认 2958，fork 后改自己的 |
+| SERVICE_ID（Variables 里加）   | ❌ 可选  | 服务 ID，不填默认 2958                  |
+| RENEW_WITHIN_HOURS | ❌ 可选 | 剩余不足多少小时才续，不填默认 7   |
 | TG_BOT_TOKEN | ❌ 可选  | Telegram Bot Token（用于发送通知）      |
 | TG_CHAT_ID   | ❌ 可选  | Telegram Chat ID（接收通知的用户或群组）|
 
@@ -25,7 +26,8 @@
 
 ## 注意事项
 * 必填变量必须要填写
-* 默认每 6 小时尝试一次，冷却期未到会自动跳过，不会重复提交；可在 [renew.yml](.github/workflows/renew.yml) 里调整 cron
+* 默认每 6 小时检查一次，剩余多于 7 小时自动跳过（续期是重置到约 24h、不是叠加，提前续只会浪费）；手动运行工作流默认强制续一次，方便测试；cron 可在 [renew.yml](.github/workflows/renew.yml) 里调整
+* 脚本会回管理页核对剩余时间，真的变长才报成功，没变长会报未确认
 * 续期要过赞助页 (blitz-ly) 的 20 秒等待 + Cloudflare Turnstile，所以脚本用 SeleniumBase 驱动浏览器，和 Bot-hosting 续期同款；机房 IP 太脏可能过不了盾
 * 自动续期不代表可以无底线的薅羊毛，不建议多账号
 * cron 运行时间不一定准确，得根据实际到期时间修改
