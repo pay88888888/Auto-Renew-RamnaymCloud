@@ -89,74 +89,69 @@ def close_extra_tabs(sb):
 
 def click_turnstile(sb) -> bool:
     """点击 Turnstile 复选框。优先 SeleniumBase UC 的验证码点击。"""
-    # 赞助页有一层看不见的广告层: 第一次点击会被它截走并打开广告标签,
-    # 先点一下标题把广告层消耗掉, 关掉广告标签再点验证码。
-    try:
-        sb.click("h1, h2", timeout=3)
-        time.sleep(2)
-        close_extra_tabs(sb)
-    except Exception:
-        pass
     try:
         sb.uc_gui_click_captcha()
         return True
     except Exception:
         pass
+    # 按 iframe 在页面上的坐标点复选框位置 (iframe 左侧约 30px 处)
     try:
-        sb.switch_to_frame('iframe[src*="challenges.cloudflare.com"]')
-        sb.click("body", timeout=5)
-        sb.switch_to_default_content()
-        return True
+        rect = js(sb, """
+            const f = document.querySelector('iframe[src*="challenges.cloudflare.com"]');
+            if (!f) return null;
+            const r = f.getBoundingClientRect();
+            return [r.left, r.top, r.width, r.height];
+        """, None)
+        if rect:
+            x = int(rect[0]) + 30
+            y = int(rect[1]) + int(rect[3]) // 2
+            print(f"[*] 按坐标点击 Turnstile: ({x}, {y})")
+            sb.uc_gui_click_x_y(x, y)
+            return True
     except Exception:
-        try:
-            sb.switch_to_default_content()
-        except Exception:
-            pass
-    try:
-        sb.click('iframe[src*="challenges.cloudflare.com"]', timeout=5)
-        return True
-    except Exception:
-        return False
+        pass
+    return False
 
 
 def solve_turnstile(sb, timeout=150) -> bool:
-    """等 Turnstile 出现并尝试通过, 成功返回 True。"""
+    """赞助页流程: 倒计时 20 秒后 Continue 按钮自动解锁, 点一次,
+    然后等 Turnstile 出现并点击复选框, 成功返回 True。"""
     start = time.time()
-    triggered = False
+    clicked_continue = False
+    attempts = 0
     while time.time() - start < timeout:
         if turnstile_token(sb):
             print("[+] Turnstile 已通过")
             return True
         if "challenges.cloudflare.com" in sb.get_page_source():
-            print("[*] 发现 Turnstile, 点击复选框...")
+            if attempts >= 3:
+                break
+            attempts += 1
+            print(f"[*] 发现 Turnstile, 第 {attempts} 次点击复选框...")
             click_turnstile(sb)
             # 点完等验证自己走完, 中途再点会把验证重置
-            for _ in range(6):
+            for _ in range(10):
                 time.sleep(3)
                 close_extra_tabs(sb)
                 if turnstile_token(sb):
                     print("[+] Turnstile 已通过")
                     return True
-            print("[*] 点了没过, 再试一次")
+            print("[*] 点了没过")
             continue
-        # 还没出现: 赞助页倒计时走完后通常要先点一下 Continue/Get Link
-        # 之类的按钮, 才会弹出带 Turnstile 的 Final Sponsored Step
-        if not triggered:
-            for sel in (
-                'button:contains("Continue")',
-                'a:contains("Continue")',
-                'button:contains("Get Link")',
-                'a:contains("Get Link")',
-                'button:contains("Verify")',
-                'a:contains("Verify")',
-            ):
+        if not clicked_continue:
+            # 倒计时没走完时按钮是 Continue Locked, 解锁后才点
+            for sel in ('button:contains("Continue")', 'a:contains("Continue")'):
                 try:
                     if sb.is_element_visible(sel):
-                        print(f"[*] 点击触发按钮 {sel}")
+                        text = sb.get_text(sel)
+                        if "Locked" in text:
+                            print("[*] Continue 还锁定中, 等倒计时...")
+                            break
+                        print(f"[*] 点击 {text!r}")
                         sb.click(sel, timeout=5)
+                        clicked_continue = True
                         time.sleep(3)
                         close_extra_tabs(sb)
-                        triggered = True
                         break
                 except Exception:
                     continue
@@ -164,9 +159,6 @@ def solve_turnstile(sb, timeout=150) -> bool:
     print("[!] Turnstile 超时未通过")
     try:
         print(f"[*] 当前页面: {sb.get_current_url()} | {sb.get_title()}")
-        src = sb.get_page_source()
-        idx = src.lower().find("turnstile")
-        print("[*] 页面片段:", src[max(0, idx - 200):idx + 300] if idx >= 0 else "页面里没有 turnstile 字样")
     except Exception:
         pass
     return False
@@ -218,7 +210,7 @@ def main():
 
     from seleniumbase import SB
 
-    with SB(uc=True, headless=False) as sb:
+    with SB(uc=True, headless=False, ad_block=True) as sb:
         try:
             # 1) 登录
             sb.open(f"{BASE_URL}/login?next=/free-renew/{SERVICE_ID}")
