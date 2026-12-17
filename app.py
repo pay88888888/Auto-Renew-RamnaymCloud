@@ -210,7 +210,17 @@ def main():
 
     from seleniumbase import SB
 
-    with SB(uc=True, headless=False) as sb:
+    # 代理: workflow 的 sing-box 步骤会把 IS_PROXY 写进环境,
+    # 本地代理默认 http://127.0.0.1:1080 (和 eooce 的 Bothosting 脚本一致)
+    sb_kwargs = {"uc": True, "headless": False}
+    if os.environ.get("IS_PROXY", "false").lower() == "true":
+        proxy = os.environ.get("PROXY_SERVER", "").strip() or "http://127.0.0.1:1080"
+        print(f"[*] 挂载代理: {proxy}")
+        sb_kwargs["proxy"] = proxy
+    else:
+        print("[*] 未使用代理, 直连访问")
+
+    with SB(**sb_kwargs) as sb:
         try:
             # 1) 登录
             sb.open(f"{BASE_URL}/login?next=/free-renew/{SERVICE_ID}")
