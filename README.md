@@ -10,6 +10,7 @@
 |--------------|----------|----------------------------------------|
 | USERNAME     | ✅ 必填  | 登录用户名或邮箱                        |
 | PASSWORD     | ✅ 必填  | 登录密码                                |
+| NODE_LINK    | ❌ 可选  | 代理节点链接（vless/vmess/trojan/ss 等），挂代理过 CF 盾，不填直连 |
 | SERVICE_ID（Variables 里加）   | ❌ 可选  | 服务 ID，不填默认 2958                  |
 | RENEW_WITHIN_HOURS | ❌ 可选 | 剩余不足多少小时才续，不填默认 7   |
 | TG_BOT_TOKEN | ❌ 可选  | Telegram Bot Token（用于发送通知）      |
