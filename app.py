@@ -16,6 +16,7 @@ RamnaymCloud 免费服务自动续期 (GitHub Actions + SeleniumBase)
 """
 
 import os
+import subprocess
 import re
 import sys
 import time
@@ -87,30 +88,83 @@ def close_extra_tabs(sb):
         pass
 
 
+TS_COORDS_JS = """
+function findWidget(root) {
+    var els = root.querySelectorAll(
+        'iframe[src*="challenges.cloudflare.com"], .cf-turnstile, [id*="cf-chl"]');
+    for (var i = 0; i < els.length; i++) {
+        var r = els[i].getBoundingClientRect();
+        if (r.width > 50 && r.height > 20) return els[i];
+    }
+    var all = root.querySelectorAll('*');
+    for (var j = 0; j < all.length; j++) {
+        if (all[j].shadowRoot) {
+            var f = findWidget(all[j].shadowRoot);
+            if (f) return f;
+        }
+    }
+    return null;
+}
+function boxFromTokenInput() {
+    var el = document.querySelector('input[name="cf-turnstile-response"]');
+    var cur = el ? el.parentElement : null;
+    for (var k = 0; k < 6 && cur; k++) {
+        var r = cur.getBoundingClientRect();
+        if (r.width > 100 && r.width < 600 && r.height > 30 && r.height < 140) return cur;
+        cur = cur.parentElement;
+    }
+    return null;
+}
+var hit = findWidget(document) || boxFromTokenInput();
+if (!hit) return null;
+var hr = hit.getBoundingClientRect();
+return {cx: Math.round(hr.x + 30), cy: Math.round(hr.y + hr.height / 2)};
+"""
+
+
 def click_turnstile(sb) -> bool:
-    """点击 Turnstile 复选框。优先 SeleniumBase UC 的验证码点击。"""
+    """点击 Turnstile 复选框: 先 xdotool 真实鼠标点坐标 (eooce 的法子),
+    不行再退到 SeleniumBase UC 的验证码点击。"""
+    coords = None
+    for _ in range(10):
+        coords = js(sb, TS_COORDS_JS, None)
+        if coords:
+            break
+        time.sleep(1)
+    if coords:
+        try:
+            wi = js(sb, "return '' + (window.screenX || 0) + '|' + (window.screenY || 0) + '|' +"
+                        " window.outerHeight + '|' + window.innerHeight;", "")
+            parts = str(wi).split("|")
+            sx, sy = int(parts[0] or 0), int(parts[1] or 0)
+            bar = int(parts[2] or 800) - int(parts[3] or 768)
+            ax = int(coords["cx"]) + sx
+            ay = int(coords["cy"]) + sy + bar
+            print(f"[*] xdotool 点击 Turnstile ({ax}, {ay})")
+            for cls in ("chrome", "chromium", "Chromium", "Chrome"):
+                r = subprocess.run(["xdotool", "search", "--onlyvisible", "--class", cls],
+                                   capture_output=True, text=True, timeout=3)
+                wids = [w for w in r.stdout.strip().split("\n") if w.strip()]
+                if wids:
+                    subprocess.run(["xdotool", "windowactivate", "--sync", wids[0]],
+                                   timeout=3, stderr=subprocess.DEVNULL)
+                    break
+            time.sleep(0.2)
+            subprocess.run(["xdotool", "mousemove", "--sync", str(ax), str(ay)],
+                           timeout=3, stderr=subprocess.DEVNULL)
+            time.sleep(0.15)
+            subprocess.run(["xdotool", "click", "1"], timeout=2, stderr=subprocess.DEVNULL)
+            time.sleep(3)
+            return True
+        except Exception as e:
+            print(f"[!] xdotool 点击失败: {e}")
+    else:
+        print("[!] 定位不到 Turnstile 坐标")
     try:
         sb.uc_gui_click_captcha()
         return True
     except Exception:
-        pass
-    # 按 iframe 在页面上的坐标点复选框位置 (iframe 左侧约 30px 处)
-    try:
-        rect = js(sb, """
-            const f = document.querySelector('iframe[src*="challenges.cloudflare.com"]');
-            if (!f) return null;
-            const r = f.getBoundingClientRect();
-            return [r.left, r.top, r.width, r.height];
-        """, None)
-        if rect:
-            x = int(rect[0]) + 30
-            y = int(rect[1]) + int(rect[3]) // 2
-            print(f"[*] 按坐标点击 Turnstile: ({x}, {y})")
-            sb.uc_gui_click_x_y(x, y)
-            return True
-    except Exception:
-        pass
-    return False
+        return False
 
 
 def solve_turnstile(sb, timeout=150) -> bool:
