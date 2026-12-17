@@ -210,7 +210,7 @@ def main():
 
     from seleniumbase import SB
 
-    with SB(uc=True, headless=False, ad_block=True) as sb:
+    with SB(uc=True, headless=False) as sb:
         try:
             # 1) 登录
             sb.open(f"{BASE_URL}/login?next=/free-renew/{SERVICE_ID}")
