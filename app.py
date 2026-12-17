@@ -337,6 +337,12 @@ def main():
                 return 0
 
             clicked = False
+            # 代理慢时页面可能还没渲染完, 先等按钮出现
+            for _ in range(10):
+                if sb.is_element_visible('button:contains("Renew Free for 24 hours")') or \
+                   sb.is_element_visible('a:contains("Renew Free for 24 hours")'):
+                    break
+                sb.sleep(2)
             for sel in (
                 'button:contains("Renew Free for 24 hours")',
                 'a:contains("Renew Free for 24 hours")',
