@@ -119,24 +119,56 @@ def click_turnstile(sb) -> bool:
         return False
 
 
-def solve_turnstile(sb, timeout=90) -> bool:
+def solve_turnstile(sb, timeout=150) -> bool:
     """等 Turnstile 出现并尝试通过, 成功返回 True。"""
     start = time.time()
+    triggered = False
     while time.time() - start < timeout:
         if turnstile_token(sb):
             print("[+] Turnstile 已通过")
             return True
         if sb.is_element_visible('iframe[src*="challenges.cloudflare.com"]'):
+            print("[*] 发现 Turnstile, 点击复选框...")
             click_turnstile(sb)
             # 点完等验证自己走完, 中途再点会把验证重置
-            for _ in range(5):
+            for _ in range(6):
                 time.sleep(3)
                 close_extra_tabs(sb)
                 if turnstile_token(sb):
                     print("[+] Turnstile 已通过")
                     return True
+            print("[*] 点了没过, 再试一次")
+            continue
+        # 还没出现: 赞助页倒计时走完后通常要先点一下 Continue/Get Link
+        # 之类的按钮, 才会弹出带 Turnstile 的 Final Sponsored Step
+        if not triggered:
+            for sel in (
+                'button:contains("Continue")',
+                'a:contains("Continue")',
+                'button:contains("Get Link")',
+                'a:contains("Get Link")',
+                'button:contains("Verify")',
+                'a:contains("Verify")',
+            ):
+                try:
+                    if sb.is_element_visible(sel):
+                        print(f"[*] 点击触发按钮 {sel}")
+                        sb.click(sel, timeout=5)
+                        time.sleep(3)
+                        close_extra_tabs(sb)
+                        triggered = True
+                        break
+                except Exception:
+                    continue
         time.sleep(3)
     print("[!] Turnstile 超时未通过")
+    try:
+        print(f"[*] 当前页面: {sb.get_current_url()} | {sb.get_title()}")
+        src = sb.get_page_source()
+        idx = src.lower().find("turnstile")
+        print("[*] 页面片段:", src[max(0, idx - 200):idx + 300] if idx >= 0 else "页面里没有 turnstile 字样")
+    except Exception:
+        pass
     return False
 
 
@@ -255,7 +287,7 @@ def main():
             close_extra_tabs(sb)
 
             # 4) 过 Turnstile
-            if not solve_turnstile(sb, timeout=90):
+            if not solve_turnstile(sb, timeout=150):
                 status, extra = "⚠️ Turnstile 未通过", before
                 send_telegram_message(format_notification(status, extra))
                 return 1
