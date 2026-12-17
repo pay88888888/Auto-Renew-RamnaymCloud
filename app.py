@@ -169,7 +169,9 @@ def click_turnstile(sb) -> bool:
 
 def solve_turnstile(sb, timeout=150) -> bool:
     """赞助页流程: 倒计时 20 秒后 Continue 按钮自动解锁, 点一次,
-    然后等 Turnstile 出现并点击复选框, 成功返回 True。"""
+    弹窗里出现 Turnstile 再点复选框, 成功返回 True。
+    注意: challenges.cloudflare.com 的脚本在页面源码里一开始就有,
+    不能拿它判断弹窗出现, 要看 cf-turnstile-response 输入框。"""
     start = time.time()
     clicked_continue = False
     attempts = 0
@@ -177,13 +179,16 @@ def solve_turnstile(sb, timeout=150) -> bool:
         if turnstile_token(sb):
             print("[+] Turnstile 已通过")
             return True
-        if "challenges.cloudflare.com" in sb.get_page_source():
+        has_widget = js(sb, """
+            return document.querySelector(
+                'input[name="cf-turnstile-response"], .cf-turnstile') !== null;
+        """, False)
+        if clicked_continue and has_widget:
             if attempts >= 3:
                 break
             attempts += 1
             print(f"[*] 发现 Turnstile, 第 {attempts} 次点击复选框...")
             click_turnstile(sb)
-            # 点完等验证自己走完, 中途再点会把验证重置
             for _ in range(10):
                 time.sleep(3)
                 close_extra_tabs(sb)
@@ -193,7 +198,6 @@ def solve_turnstile(sb, timeout=150) -> bool:
             print("[*] 点了没过")
             continue
         if not clicked_continue:
-            # 倒计时没走完时按钮是 Continue Locked, 解锁后才点
             for sel in ('button:contains("Continue")', 'a:contains("Continue")'):
                 try:
                     if sb.is_element_visible(sel):
@@ -213,6 +217,21 @@ def solve_turnstile(sb, timeout=150) -> bool:
     print("[!] Turnstile 超时未通过")
     try:
         print(f"[*] 当前页面: {sb.get_current_url()} | {sb.get_title()}")
+        diag = js(sb, """
+            var out = [];
+            var ifr = document.querySelectorAll('iframe');
+            out.push('iframes: ' + ifr.length);
+            for (var i = 0; i < ifr.length; i++) {
+                var r = ifr[i].getBoundingClientRect();
+                out.push('iframe w=' + Math.round(r.width) + ' h=' + Math.round(r.height)
+                         + ' src=' + (ifr[i].src || '').slice(0, 80));
+            }
+            out.push('token input: ' + !!document.querySelector('input[name="cf-turnstile-response"]'));
+            out.push('body text: ' + document.body.innerText.slice(0, 300).replace(/\n/g, ' | '));
+            return out.join('\n');
+        """, "")
+        for line in str(diag).splitlines():
+            print("   [diag] " + line)
     except Exception:
         pass
     return False
