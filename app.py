@@ -127,7 +127,7 @@ def solve_turnstile(sb, timeout=150) -> bool:
         if turnstile_token(sb):
             print("[+] Turnstile 已通过")
             return True
-        if sb.is_element_visible('iframe[src*="challenges.cloudflare.com"]'):
+        if "challenges.cloudflare.com" in sb.get_page_source():
             print("[*] 发现 Turnstile, 点击复选框...")
             click_turnstile(sb)
             # 点完等验证自己走完, 中途再点会把验证重置
@@ -249,11 +249,13 @@ def main():
                 return 1
             print("[+] 登录成功")
 
-            # 2) 打开续期页, 点 Renew
-            sb.open(renew_url)
+            # 2) 先去管理页读剩余时间 (续期页上没有), 再打开续期页点 Renew
+            sb.open(f"{BASE_URL}/manage/{SERVICE_ID}")
             sb.sleep(3)
             before_mins = remaining_minutes(sb.get_page_source())
             before = extract_remaining(sb.get_page_source())
+            sb.open(renew_url)
+            sb.sleep(3)
             print(f"[*] 续期前: {before or '未知'}")
             if not should_renew(before_mins):
                 print(f"[*] 剩余还多于 {RENEW_WITHIN_HOURS:g} 小时, 本次跳过")
