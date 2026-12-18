@@ -220,10 +220,11 @@ def solve_turnstile(sb, timeout=300) -> bool:
             next_click = now
         if now >= next_click:
             # 弹窗还没出来就继续静等, 别乱点触发广告
-            src_now = sb.get_page_source()
-            has_widget = ('cf-turnstile' in src_now
-                          and 'Final Sponsored' in src_now
-                          and 'Continue & Renew' in src_now)
+            try:
+                body_text = sb.get_text("body")
+            except Exception:
+                body_text = ""
+            has_widget = "Final Sponsored Step" in body_text
             if not has_widget:
                 try:
                     diag = sb.get_text("body")[:250].replace("\n", " ")
