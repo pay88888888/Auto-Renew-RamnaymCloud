@@ -230,7 +230,7 @@ def solve_turnstile(sb, timeout=300) -> bool:
                         + ' focus=' + document.hasFocus()
                         + ' text=' + document.body.innerText.slice(0, 250);
                 """, "JS失败")
-                print(f"[*] 弹窗还没出来: {diag}")
+                print(f"[*] 页面20秒倒计时: {diag}")
                 quiet_until = now + 15
                 next_click = None
                 continue
