@@ -152,12 +152,14 @@ def click_turnstile(sb):
     time.sleep(3)
 
 
-def solve_sponsor(sb, timeout=300):
+def solve_sponsor(sb, timeout=420):
     """赞助页: 等倒计时 -> 弹窗 -> Turnstile -> 回车提交。"""
     sponsor_url = sb.get_current_url()
     start = time.time()
     next_click = 0
     clicks = 0
+    reopens = 0
+    stage_start = start
     while time.time() - start < timeout:
         if "blitz-ly.com" not in sb.get_current_url():
             print(f"[*] 被广告跳走 ({sb.get_current_url()}), 重新打开赞助链接")
@@ -176,7 +178,7 @@ def solve_sponsor(sb, timeout=300):
         if "Final Sponsored Step" in text:
             token = turnstile_token(sb)
             if "Verification ready" in text or token:
-                print("[+] Turnstile 已通过, 回车提交 Continue & Renew Hosting")
+                print(f"[+] Turnstile 已通过 (token 长度 {len(token)}), 回车提交 Continue & Renew Hosting")
                 if token:
                     # 直接拿 token 提交完成链接, 不点按钮
                     from urllib.parse import urlparse, parse_qs, unquote
@@ -236,13 +238,17 @@ def solve_sponsor(sb, timeout=300):
                     time.sleep(5)
                     close_extra_tabs(sb)
                     return True
-                if time.time() - start > 90:
-                    print("[!] 提交按钮一直不可用, 重新打开赞助链接重走倒计时")
+                if time.time() - stage_start > 90:
+                    reopens += 1
+                    if reopens > 2:
+                        print("[!] 重开 2 次按钮仍不可用, 放弃本轮")
+                        return False
+                    print(f"[!] 提交按钮一直不可用, 第 {reopens} 次重新打开赞助链接重走倒计时")
                     sb.open(sponsor_url)
                     time.sleep(3)
-                    start = time.time()
+                    stage_start = time.time()
                     continue
-                print("[!] 提交按钮还不可用, 继续等")
+                print(f"[!] 提交按钮还不可用 (定位结果 {done!r}), 继续等")
                 time.sleep(2)
                 continue
             # 还没过: 等自动验证, 10 秒没过点一次复选框
