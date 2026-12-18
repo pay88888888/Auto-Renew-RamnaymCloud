@@ -31,6 +31,14 @@ def body_text(sb):
 
 def token_value(sb):
     try:
+        v = sb.execute_script(
+            "document.querySelector('input[name=\"cf-turnstile-response\"]')"
+            "?.value || ''")
+        if v:
+            return v
+    except Exception:
+        pass
+    try:
         return sb.get_attribute(
             'input[name="cf-turnstile-response"]', "value") or ""
     except Exception:
@@ -65,7 +73,12 @@ def sponsor_flow(sb, sponsor_url, deadline):
             time.sleep(1)
             continue
         if "Verification ready" in text:
-            tok = token_value(sb)
+            tok = ""
+            for _ in range(30):
+                tok = token_value(sb)
+                if tok:
+                    break
+                time.sleep(1)
             print(f"[+] 盾已过 Verification ready, token 长度 {len(tok)}")
             q = parse_qs(urlparse(sponsor_url).query)
             complete = unquote(q.get("url", [""])[0])
