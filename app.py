@@ -191,7 +191,7 @@ def sponsor(sb, sponsor_url, deadline):
 def main():
     if not USERNAME or not PASSWORD:
         print("[!] 缺 USERNAME/PASSWORD"); return 1
-    kw = dict(uc=True, headless=False, agent=UA)
+    kw = dict(uc=True, headless=False, agent=UA, locale_code="zh-CN")
     if PROXY:
         kw["proxy"] = PROXY; print(f"[*] 挂载代理: {PROXY}")
     with SB(**kw) as sb:
