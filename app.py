@@ -29,7 +29,10 @@ with SB(uc=True,headless=False,agent="desktop",locale_code="zh-CN") as sb:
   sb.sleep(1)
  sb.save_screenshot("sponsor.png")
  if not btn or btn["d"]: print("[!] cf验证未通过，停止"); sys.exit(1)
- pos=sb.execute_script("return (()=>{var b2=[...document.querySelectorAll('button')].find(x=>x.innerText.includes('Continue & Renew'));if(!b2)return null;var r=b2.getBoundingClientRect();return [r.x+60,r.y-70];})();")
+ frames=sb.driver.find_elements("tag name","iframe");pos=None
+ for i,frame in enumerate(frames):
+  rect=sb.driver.execute_script("const r=arguments[0].getBoundingClientRect();return{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)};",frame);log(f"iframe[{i}] 坐标:",rect)
+  if rect["width"]>200 and rect["height"]>40:pos=[rect["x"]+30,rect["y"]+rect["height"]//2]
  log("盾坐标",pos)
  if pos:subprocess.run(["xdotool","mousemove",str(int(pos[0])),str(int(pos[1])),"click","1"]);sb.sleep(3)
  log("回车点蓝色按钮续期")
