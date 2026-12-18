@@ -205,16 +205,21 @@ def solve_turnstile(sb, timeout=180) -> bool:
                 return True
         if time.time() >= next_click:
             clicks += 1
-            try:
-                src = sb.get_page_source()
-                print(f"[*] 诊断: 源码长 {len(src)} "
-                      f"turnstile={'turnstile' in src.lower()} "
-                      f"challenges={'challenges.cloudflare' in src} "
-                      f"Final={'Final Sponsored' in src} "
-                      f"Continue={'Continue' in src}")
-                print(f"[*] 诊断文本: {sb.get_text('body')[:300]!r}")
-            except Exception as e:
-                print(f"[*] 诊断失败: {e}")
+            diag = js(sb, """
+                var out = [];
+                var els = document.querySelectorAll(
+                    '.cf-turnstile, iframe, [class*="modal"], [id*="modal"]');
+                els.forEach(function(el) {
+                    var r = el.getBoundingClientRect();
+                    var st = getComputedStyle(el);
+                    out.push(el.tagName + '.' + (el.className || '').toString().slice(0, 30)
+                        + ' ' + Math.round(r.x) + ',' + Math.round(r.y)
+                        + ' ' + Math.round(r.width) + 'x' + Math.round(r.height)
+                        + ' disp=' + st.display + ' vis=' + st.visibility);
+                });
+                return out.join(' | ').slice(0, 600);
+            """, "JS失败")
+            print(f"[*] 诊断元素: {diag}")
             # 有些情况下弹窗要手动点 Continue 才出来
             js(sb, """
                 var els = document.querySelectorAll('a, button');
