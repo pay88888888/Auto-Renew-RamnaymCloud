@@ -186,10 +186,9 @@ def solve_turnstile(sb, timeout=180) -> bool:
         # 就点一次复选框 (只点一次, 反复点会重置)
         if not clicked_checkbox and time.time() - start > 40:
             coords = js(sb, TS_COORDS_JS, None)
-            if coords:
-                print(f"[*] 自动验证没过, 点一次复选框 {coords}")
-                click_turnstile(sb)
-                clicked_checkbox = True
+            print(f"[*] 自动验证没过, 点一次复选框 coords={coords}")
+            click_turnstile(sb)
+            clicked_checkbox = True
         if turnstile_token(sb):
             print("[+] Turnstile 已通过, 提交续期")
             submitted = js(sb, """
