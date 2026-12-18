@@ -163,9 +163,9 @@ def sponsor(sb, sponsor_url, deadline):
             except Exception as e:
                 print(f"[!] 点盾失败: {e}")
             # 90秒还没token就重开赞助页(最多2次), 不原地空转7分钟
-            if time.time()-modal_since > 30 and reopens < 5:
+            if time.time()-modal_since > 120 and reopens < 2:
                 reopens+=1; modal_since=None; diag_done=False; warned=False
-                print(f"[!] 盾30秒没加载, 重开赞助页第{reopens}次")
+                print(f"[!] 盾120秒没加载, 重开赞助页第{reopens}次")
                 sb.open(sponsor_url); time.sleep(3); continue
             time.sleep(5); continue
         if "Almost there" in text or "Final Sponsored Step" in text:
