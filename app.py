@@ -17,7 +17,7 @@ with SB(uc=True,headless=False,agent="desktop",locale_code="zh-CN") as sb:
  log("点 Renew Free for 24 hours");click(sb,"Renew Free for 24 hours");sb.sleep(3)
  link=sb.get_current_url();log("当前页面链接",link)
  for i in range(20,0,-1):log(f"页面20秒倒计时: {i}");sb.sleep(1)
- log("倒计时结束，加载cf盾");click(sb,"Continue to Renew Hosting");sb.sleep(5);log("盾坐标诊断",sb.execute_script("return (()=>{var out=[];function scan(r){r.querySelectorAll('iframe,.cf-turnstile').forEach(e=>{var b=e.getBoundingClientRect();out.push({tag:e.tagName,x:b.x,y:b.y,w:b.width,h:b.height})});r.querySelectorAll('*').forEach(e=>{if(e.shadowRoot)scan(e.shadowRoot)})}scan(document);return out;})();"))
+ log("倒计时结束，加载cf盾");click(sb,"Continue to Renew Hosting");sb.sleep(5);log("盾坐标诊断不可访问标记",sb.execute_script("return (()=>{var out=[];function scan(r){r.querySelectorAll('iframe,.cf-turnstile').forEach(e=>{var b=e.getBoundingClientRect();out.push({tag:e.tagName,x:b.x,y:b.y,w:b.width,h:b.height})});r.querySelectorAll('*').forEach(e=>{if(e.shadowRoot)scan(e.shadowRoot)})}scan(document);return out;})();"))
  for i in range(120):
   btn=sb.execute_script("return (()=>{var b2=[...document.querySelectorAll('button')].find(x=>x.innerText.includes('Continue & Renew'));return b2?{d:b2.disabled}:null;})();")
   log(f"盾等待 {i}s 按钮={btn}")
