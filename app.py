@@ -100,9 +100,21 @@ def sponsor(sb, sponsor_url, deadline):
                         " f.appendChild(i); document.body.appendChild(f);"
                         " f.submit(); })()")
                     time.sleep(5); return True
-            print("[*] 盾还没打勾, 点复选框再等")
+            print("[*] 盾还没打勾, 获取坐标点复选框")
             try:
-                sb.uc_gui_click_captcha()
+                coords = sb.execute_script(
+                    "(() => { var f=[...document.querySelectorAll('iframe')]"
+                    ".find(x=>x.src.includes('challenges.cloudflare.com'));"
+                    " if(!f) return '';"
+                    " var r=f.getBoundingClientRect();"
+                    " return Math.round(r.left+30)+','+Math.round(r.top+r.height/2); })()")
+                print(f"[*] 盾坐标: {coords}")
+                if coords:
+                    x, y = coords.split(",")
+                    subprocess.run(["xdotool", "mousemove", x, y, "click", "1"],
+                                   timeout=5)
+                else:
+                    sb.uc_gui_click_captcha()
             except Exception as e:
                 print(f"[!] 点盾失败: {e}")
             time.sleep(5); continue
