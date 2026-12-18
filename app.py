@@ -143,6 +143,8 @@ def sponsor(sb, sponsor_url, deadline):
                         " f.appendChild(i); document.body.appendChild(f);"
                         " f.submit(); })()")
                     time.sleep(5); return True
+            if any(k in text for k in ("验证失败","Verification failed","Security check unavailable","failed")):
+                print("[!] 盾转圈失败/感叹号, 日志失败退出"); return False
             print("[*] 盾还没打勾, 获取坐标点复选框")
             if modal_since is None: modal_since=time.time()
             if not diag_done:
