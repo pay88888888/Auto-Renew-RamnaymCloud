@@ -15,8 +15,7 @@ SERVICE_ID = os.environ.get("SERVICE_ID") or os.environ.get("SERVER_ID") or "295
 FORCE = os.environ.get("FORCE_RENEW", "").lower() == "true"
 RENEW_WITHIN = float(os.environ.get("RENEW_WITHIN_HOURS") or "7")
 PROXY = os.environ.get("PROXY") or os.environ.get("PROXY_URL", "")
-UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-      "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+UA = "Mozilla/5.0 (Linux; Android 14; MIX 4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 TOTAL_LIMIT = 360  # 硬上限6分钟, 不再挂1小时
 
 def remaining(text):
