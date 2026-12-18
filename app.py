@@ -10,13 +10,17 @@ def run_js(sb,expr):
  try:return sb.execute_script(expr)
  except Exception as e:raise RuntimeError("CDP 页面脚本执行失败: "+repr(e)) from e
 def click_text(sb,text,timeout=15):
- log("准备定位并点击:",text);deadline=time.monotonic()+timeout;last=None
+ log("准备定位并点击:",text);deadline=time.monotonic()+timeout;last_error=None
+ selectors=['button[type="submit"]','form button','button'] if text=="Access Console" else ['button','a','[role="button"]']
  while time.monotonic()<deadline:
-  for tag in ("button","a",None):
-   try:
-    el=sb.find_element_by_text(text,tag_name=tag,timeout=2) if tag else sb.find_element_by_text(text,timeout=2)
-    el.scroll_into_view();el.click();log("CDP 原生方式点击成功:",text);return True
-   except Exception as e:last=e
+  for selector in selectors:
+   try:sb.click(selector,timeout=2);log("CSS 按钮点击成功:",selector);return True
+   except Exception as e:last_error=e
+  try:
+   target=json.dumps(text,ensure_ascii=False)
+   script=f"(() => {{const target={target};const nodes=Array.from(document.querySelectorAll('button,a,[role=\"button\"],input[type=\"submit\"]'));const el=nodes.find(n=>{{const label=(n.innerText||n.textContent||n.value||n.getAttribute('aria-label')||'').trim();const s=getComputedStyle(n);const r=n.getBoundingClientRect();return label.includes(target)&&!n.disabled&&n.getAttribute('aria-disabled')!=='true'&&s.visibility!=='hidden'&&s.display!=='none'&&r.width>0&&r.height>0;}});if(!el)return false;el.scrollIntoView({{block:'center'}});el.click();return true;}})()"
+   if sb.execute_script(script):log("DOM 文字定位点击成功:",text);return True
+  except Exception as e:last_error=e
   sb.sleep(1)
  raise RuntimeError("无法点击页面元素: "+text)
 def fill_input(sb,sel,val,label):
