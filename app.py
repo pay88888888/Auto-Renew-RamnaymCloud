@@ -174,6 +174,7 @@ def solve_turnstile(sb, timeout=180) -> bool:
     所以用 JS 直接提交表单。广告脚本可能把整页跳走, 跳走了就重开赞助页。"""
     sponsor_url = sb.get_current_url()
     start = time.time()
+    clicked_checkbox = False
     while time.time() - start < timeout:
         # 被广告整页跳走就重开赞助页
         if "blitz-ly.com" not in sb.get_current_url():
@@ -181,8 +182,16 @@ def solve_turnstile(sb, timeout=180) -> bool:
             sb.open(sponsor_url)
             time.sleep(3)
             continue
+        # Actions 环境里 Turnstile 可能不自动过, 等 40 秒还没 token
+        # 就点一次复选框 (只点一次, 反复点会重置)
+        if not clicked_checkbox and time.time() - start > 40:
+            coords = js(sb, TS_COORDS_JS, None)
+            if coords:
+                print(f"[*] 自动验证没过, 点一次复选框 {coords}")
+                click_turnstile(sb)
+                clicked_checkbox = True
         if turnstile_token(sb):
-            print("[+] Turnstile 已自动通过, 提交续期")
+            print("[+] Turnstile 已通过, 提交续期")
             submitted = js(sb, """
                 var btns = document.querySelectorAll('button');
                 for (var i = 0; i < btns.length; i++) {
