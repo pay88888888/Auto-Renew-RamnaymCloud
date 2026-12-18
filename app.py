@@ -1,4 +1,4 @@
-import os,re,sys,subprocess
+import os,re,sys,subprocess,json
 from seleniumbase import SB
 U=os.getenv("USERNAME","");P=os.getenv("PASSWORD","");SID=os.getenv("SERVICE_ID") or "2958"
 def log(*a):print("[*]",*a,flush=True)
@@ -23,7 +23,7 @@ with SB(uc=True,headless=False,agent="desktop",locale_code="zh-CN") as sb:
   log(f"盾等待 {i}s 按钮={btn}")
   if btn and not btn["d"]:break
   sb.sleep(1)
- sb.save_screenshot("sponsor.png")
+ sb.save_screenshot("sponsor.png");open("turnstile_coords.json","w").write(json.dumps({"inaccessible":True}))
  if not btn or btn["d"]:print("[!] cf验证未通过，停止");sys.exit(1)
  log("回车点蓝色按钮续期")
  sb.execute_script("var b2=[...document.querySelectorAll('button')].find(x=>x.innerText.includes('Continue & Renew'));if(b2)b2.focus();")
