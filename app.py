@@ -205,6 +205,24 @@ def solve_turnstile(sb, timeout=180) -> bool:
                 return True
         if time.time() >= next_click:
             clicks += 1
+            diag = js(sb, """
+                var t = document.body ? document.body.innerText : '';
+                return 'iframes=' + document.querySelectorAll('iframe').length
+                    + ' tokenInput=' + !!document.querySelector(
+                        'input[name="cf-turnstile-response"]')
+                    + ' text=' + t.replace(/\\s+/g, ' ').slice(0, 200);
+            """, "")
+            print(f"[*] 页面诊断: {diag}")
+            # 有些情况下弹窗要手动点 Continue 才出来
+            js(sb, """
+                var els = document.querySelectorAll('a, button');
+                for (var i = 0; i < els.length; i++) {
+                    if (els[i].innerText.indexOf('Continue to Renew') >= 0) {
+                        els[i].click(); return 'clicked-continue';
+                    }
+                }
+                return '';
+            """, "")
             removed = js(sb, """
                 var n = 0;
                 document.querySelectorAll('body *').forEach(function(el) {
