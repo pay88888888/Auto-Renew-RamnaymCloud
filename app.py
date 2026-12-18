@@ -9,15 +9,11 @@ def click_text(sb, text):
     sb.execute_script(f"var e2=[...document.querySelectorAll('a,button')].find(x=>x.innerText&&x.innerText.includes('{text}')); if(e2)e2.click();")
 def main():
     with SB(uc=True, headless=False, agent="desktop", locale_code="zh-CN") as sb:
-        print("[*] 输入账号",flush=True); print("[*] 输入密码",flush=True); print("[*] 点登录",flush=True)
-        sess=requests.Session(); r=sess.get("https://ramnaymcloud.com/login",timeout=20)
-        csrf=re.search(r'name="csrf_token" value="([^"]+)"',r.text)
-        sess.post("https://ramnaymcloud.com/login",data={"csrf_token":csrf.group(1) if csrf else "","username":USERNAME,"password":PASSWORD,"remember":"on"},timeout=20)
-        sb.open("https://ramnaymcloud.com/"); sb.sleep(2)
-        for c in sess.cookies: 
-            try: sb.driver.add_cookie({"name":c.name,"value":c.value,"domain":"ramnaymcloud.com","path":"/"})
-            except Exception: pass
-        print("[*] 登录完成",sess.cookies.get_dict().keys(),flush=True)
+        sb.open("https://ramnaymcloud.com/login"); sb.sleep(3)
+        print("[*] 输入账号",flush=True); sb.type('input[name="username"]', USERNAME)
+        print("[*] 输入密码",flush=True); sb.type('input[name="password"]', PASSWORD)
+        print("[*] 点登录",flush=True); click_text(sb, "Login"); sb.sleep(5)
+        print("[*] 登录后页面",sb.get_current_url(),flush=True)
         sb.open(f"https://ramnaymcloud.com/manage/{SERVICE_ID}"); sb.sleep(3)
         print("[*] 页面",sb.get_current_url(),flush=True); print("[*] 续期前:", remain(sb), flush=True)
         print("[*] 点 Renew Free for 24 hours",flush=True); click_text(sb, "Renew Free for 24 hours")
