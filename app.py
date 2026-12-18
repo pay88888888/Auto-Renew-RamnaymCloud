@@ -208,8 +208,9 @@ def solve_turnstile(sb, timeout=300) -> bool:
         if now < quiet_until:
             try:
                 bt = sb.get_text("body")
-                m = re.search(r"(\d+)\s*s\b", bt)
-                print(f"[*] 页面20秒倒计时: {m.group(1) if m else '?'}")
+                m = re.search(r"wait\s*(\d+)|(\d+)\s*s\b", bt, re.I)
+                print("[*] 页面20秒倒计时: "
+                      + ((m.group(1) or m.group(2)) if m else "?"))
             except Exception:
                 pass
             time.sleep(2)
@@ -224,8 +225,9 @@ def solve_turnstile(sb, timeout=300) -> bool:
                 body_text = ""
             has_widget = "Final Sponsored Step" in body_text
             if not has_widget:
-                m = re.search(r"(\d+)\s*s\b", body_text)
-                print(f"[*] 页面20秒倒计时: {m.group(1) if m else '?'}")
+                m = re.search(r"wait\s*(\d+)|(\d+)\s*s\b", body_text, re.I)
+                print("[*] 页面20秒倒计时: "
+                      + ((m.group(1) or m.group(2)) if m else "?"))
                 quiet_until = now + 15
                 next_click = None
                 continue
@@ -305,7 +307,13 @@ def main():
 
     # 代理: workflow 的 sing-box 步骤会把 IS_PROXY 写进环境,
     # 本地代理默认 http://127.0.0.1:1080 (和 eooce 的 Bothosting 脚本一致)
-    sb_kwargs = {"uc": True, "headless": False}
+    sb_kwargs = {
+        "uc": True,
+        "headless": False,
+        "agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                  "AppleWebKit/537.36 (KHTML, like Gecko) "
+                  "Chrome/131.0.0.0 Safari/537.36"),
+    }
     if os.environ.get("IS_PROXY", "false").lower() == "true":
         proxy = os.environ.get("PROXY_SERVER", "").strip() or "http://127.0.0.1:1080"
         print(f"[*] 挂载代理: {proxy}")
