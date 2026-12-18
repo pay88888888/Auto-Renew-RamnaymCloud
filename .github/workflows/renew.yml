@@ -51,3 +51,10 @@ jobs:
           pkill -f chromedriver || true
           pkill -f chrome || true
           pkill -f Xvfb || true
+      - name: 上传截图
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sponsor-screenshot
+          path: sponsor.png
+          if-no-files-found: ignore
