@@ -1,59 +1,69 @@
-import os, re, sys, traceback
+import json,os,re,sys,time,traceback
 from seleniumbase import SB
-USERNAME=os.getenv("USERNAME","");PASSWORD=os.getenv("PASSWORD","")
+USERNAME=os.getenv("USERNAME","").strip();PASSWORD=os.getenv("PASSWORD","")
 LOGIN_URL="https://ramnaymcloud.com/login";DASHBOARD_URL="https://ramnaymcloud.com/dashboard";SCREENSHOT="sponsor.png"
 def log(*a):print("[*]",*a,flush=True)
+def page_url(sb):
+ try:return sb.get_current_url()
+ except Exception as e:raise RuntimeError("无法通过 CDP 读取当前页面地址") from e
+def run_js(sb,expr):
+ try:return sb.execute_script(expr)
+ except Exception as e:raise RuntimeError("CDP 页面脚本执行失败: "+repr(e)) from e
+def click_text(sb,text,timeout=15):
+ target=json.dumps(text,ensure_ascii=False)
+ script=f"(() => {{const target={target};const nodes=Array.from(document.querySelectorAll(\"button,a,[role='button'],input[type='submit'],input[type='button']\"));const el=nodes.find(n=>{{const label=(n.innerText||n.value||n.getAttribute('aria-label')||'').trim();const s=getComputedStyle(n);const r=n.getBoundingClientRect();return label.includes(target)&&!n.disabled&&n.getAttribute('aria-disabled')!=='true'&&s.visibility!=='hidden'&&s.display!=='none'&&r.width>0&&r.height>0;}});if(!el)return false;el.scrollIntoView({{block:'center'}});el.click();return true;}})()"
+ deadline=time.monotonic()+timeout;last=None
+ while time.monotonic()<deadline:
+  try:
+   if run_js(sb,script):log("已点击:",text);return True
+  except Exception as e:last=e
+  sb.sleep(1)
+ raise RuntimeError("超时：找不到可见且可点击的元素: "+text+("；最后错误: "+repr(last) if last else ""))
+def fill_input(sb,sel,val,label):
+ try:sb.click(sel);sb.clear(sel);sb.type(sel,val)
+ except Exception as e:raise RuntimeError(f"{label}输入失败，选择器 {sel}: {e!r}") from e
+def get_body_text(sb):
+ try:return sb.get_text("body") or ""
+ except Exception:return run_js(sb,"document.body ? document.body.innerText : ''") or ""
+def get_remaining(sb):
+ m=re.search(r"(\d+\s*h\s*\d+\s*m\s*left)",get_body_text(sb),re.I);return re.sub(r"\s+"," ",m.group(1)) if m else "未知"
+def get_renew_button(sb):
+ return run_js(sb,"(() => {const b=Array.from(document.querySelectorAll(\"button,[role='button']\")).find(n=>(n.innerText||'').includes('Continue & Renew'));if(!b)return null;const r=b.getBoundingClientRect();const s=getComputedStyle(b);return{text:(b.innerText||'').trim(),disabled:!!b.disabled||b.getAttribute('aria-disabled')==='true',visible:r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'};})()")
+def print_iframe_info(sb):
+ frames=run_js(sb,"(() => Array.from(document.querySelectorAll('iframe')).map((f,i)=>{const r=f.getBoundingClientRect();return{index:i,title:f.title||'',src:f.src||'',x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)};}))()")
+ log("检测到 iframe 数量:",len(frames or []))
+ for f in frames or []:log("iframe:",f)
 def save_screenshot(sb,name=SCREENSHOT):
  try:sb.save_screenshot(name);log("截图已保存:",name)
  except Exception as e:log("截图保存失败:",repr(e))
-def check_browser(sb):
- try:return sb.driver.current_url
- except Exception as e:raise RuntimeError("ChromeDriver 浏览器会话已断开") from e
-def click_text(sb,text):
- result=sb.execute_script("return (()=>{const t=arguments[0];const el=[...document.querySelectorAll('button,a')].find(x=>x.innerText&&x.innerText.trim().includes(t));if(!el||el.disabled)return false;el.click();return true;})();",text)
- if not result:raise RuntimeError("找不到可点击元素: "+text)
- return True
-def get_remaining(sb):
- m=re.search(r"(\d+h\s*\d+m\s*left)",sb.get_text("body") or "");return m.group(1) if m else "未知"
-def get_renew_button(sb):
- return sb.execute_script("return (()=>{const b=[...document.querySelectorAll('button')].find(x=>(x.innerText||'').includes('Continue & Renew'));if(!b)return null;return{disabled:b.disabled,text:b.innerText,visible:!!(b.offsetWidth||b.offsetHeight||b.getClientRects().length)};})();")
-def print_iframe_info(sb):
- frames=sb.driver.find_elements("tag name","iframe");log("检测到 iframe 数量:",len(frames))
- for i,frame in enumerate(frames):
-  try:
-   rect=sb.driver.execute_script("const r=arguments[0].getBoundingClientRect();return{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)};",frame);log(f"iframe[{i}]:",rect)
-  except Exception as e:log(f"iframe[{i}] 读取失败:",repr(e))
 def main():
- if not USERNAME or not PASSWORD:raise RuntimeError("USERNAME 或 PASSWORD 未配置")
+ if not USERNAME or not PASSWORD:raise RuntimeError("GitHub Secrets 未配置 USERNAME 或 PASSWORD")
+ log("启动浏览器并打开登录页面")
  with SB(uc=True,headless=False,agent="desktop",locale_code="zh-CN") as sb:
-  log("打开登录页面");sb.uc_open_with_reconnect(LOGIN_URL,4);sb.sleep(3)
-  log("输入账号");sb.type('input[name="username"]',USERNAME)
-  log("输入密码");sb.type('input[name="password"]',PASSWORD)
-  log("账号已读取",bool(USERNAME),"密码已读取",bool(PASSWORD));save_screenshot(sb)
-  log("点击登录");click_text(sb,"Access Console");sb.sleep(8)
-  url=check_browser(sb);log("登录后页面:",url)
-  if "/login" in url:raise RuntimeError("登录失败")
-  log("打开 Dashboard");sb.open(DASHBOARD_URL);sb.sleep(3)
-  log("进入项目管理");click_text(sb,"Manage project");sb.sleep(3)
-  manage_url=check_browser(sb);before=get_remaining(sb);log("续期前:",before)
-  log("点击续期");click_text(sb,"Renew Free for 24 hours");sb.sleep(3)
-  ad_url=check_browser(sb);log("广告页面:",ad_url)
-  if "blitz-ly.com" not in ad_url:raise RuntimeError("没有进入预期的广告页面")
-  for i in range(20,0,-1):
-   check_browser(sb);log("广告倒计时:",i);sb.sleep(1)
-  log("广告倒计时结束");click_text(sb,"Continue to Renew Hosting");sb.sleep(3)
-  log("等待 Cloudflare 验证状态");verified=False
-  for i in range(120):
-   check_browser(sb);btn=get_renew_button(sb);log(f"验证等待 {i}s:",btn)
-   if btn and btn["visible"] and not btn["disabled"]:verified=True;break
+  sb.uc_open_with_reconnect(LOGIN_URL,4);sb.sleep(3);log("登录页:",page_url(sb));log("填写账号密码")
+  fill_input(sb,'input[name="username"]',USERNAME,"账号");fill_input(sb,'input[name="password"]',PASSWORD,"密码");save_screenshot(sb)
+  click_text(sb,"Access Console",timeout=20);sb.sleep(6);cur=page_url(sb);log("登录后页面:",cur)
+  if "/login" in cur.lower():raise RuntimeError("登录后仍停留在登录页面")
+  log("打开 Dashboard");sb.open(DASHBOARD_URL);sb.sleep(4);cur=page_url(sb);log("Dashboard 页面:",cur)
+  if "/login" in cur.lower():raise RuntimeError("访问 Dashboard 被重定向到登录页")
+  log("进入项目管理");click_text(sb,"Manage project",timeout=25);sb.sleep(4);manage_url=page_url(sb);log("项目管理页面:",manage_url)
+  before=get_remaining(sb);log("续期前剩余时间:",before)
+  log("点击 24 小时续期入口");click_text(sb,"Renew Free for 24 hours",timeout=25);sb.sleep(4);ad_url=page_url(sb);log("续期广告页面:",ad_url)
+  if "blitz-ly.com" not in ad_url.lower():save_screenshot(sb);raise RuntimeError("没有进入预期的 Blitz-ly 页面，当前地址: "+ad_url)
+  log("等待广告倒计时")
+  for r in range(20,0,-1):log("倒计时:",r);sb.sleep(1)
+  log("点击继续续期");click_text(sb,"Continue to Renew Hosting",timeout=25);sb.sleep(3)
+  log("等待页面自身的 Cloudflare 验证状态");verified=False
+  for sec in range(120):
+   cur=page_url(sb);btn=get_renew_button(sb);log(f"验证等待 {sec+1}/120 秒:","页面",cur,"按钮",btn)
+   if btn and btn.get("visible") and not btn.get("disabled"):verified=True;break
    sb.sleep(1)
   save_screenshot(sb);print_iframe_info(sb)
-  if not verified:
-   log("Cloudflare 验证尚未完成");log("按钮仍未解禁，停止续期");save_screenshot(sb);raise RuntimeError("Cloudflare 验证未通过或尚未完成")
-  log("验证状态已放行");click_text(sb,"Continue & Renew");log("已提交续期");sb.sleep(6);check_browser(sb)
-  sb.open(manage_url);sb.sleep(4);after=get_remaining(sb);log("续期后:",after)
-  if not re.match(r"23h|24h",after):save_screenshot(sb);raise RuntimeError("续期结果未确认，当前剩余时间: "+after)
-  log("续期成功");save_screenshot(sb)
+  if not verified:raise RuntimeError("验证未通过：Continue & Renew 按钮等待 120 秒后仍不可点击。")
+  log("按钮已由页面放行，提交续期");click_text(sb,"Continue & Renew",timeout=10);sb.sleep(7);log("提交后的页面:",page_url(sb))
+  log("返回项目管理页核对结果");sb.open(manage_url);sb.sleep(5);after=get_remaining(sb);log("续期前:",before);log("续期后:",after)
+  if not re.search(r"^(23|24)\s*h",after,re.I):save_screenshot(sb);raise RuntimeError("续期结果未确认，页面剩余时间为: "+after)
+  log("续期成功，页面确认剩余时间:",after);save_screenshot(sb)
 if __name__=="__main__":
  try:main()
  except Exception as e:print("\n[!] 程序执行失败:",repr(e),flush=True);traceback.print_exc();sys.exit(1)
