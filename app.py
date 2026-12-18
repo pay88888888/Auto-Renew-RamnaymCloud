@@ -17,9 +17,9 @@ def main():
         for c in sess.cookies: 
             try: sb.driver.add_cookie({"name":c.name,"value":c.value,"domain":"ramnaymcloud.com","path":"/"})
             except Exception: pass
-        print("[*] 登录完成",flush=True)
+        print("[*] 登录完成",sess.cookies.get_dict().keys(),flush=True)
         sb.open(f"https://ramnaymcloud.com/manage/{SERVICE_ID}"); sb.sleep(3)
-        print("[*] 续期前:", remain(sb), flush=True)
+        print("[*] 页面",sb.get_current_url(),flush=True); print("[*] 续期前:", remain(sb), flush=True)
         print("[*] 点 Renew Free for 24 hours",flush=True); click_text(sb, "Renew Free for 24 hours")
         for i in range(20,0,-1):
             print(f"[*] 页面20秒倒计时: {i}",flush=True); sb.sleep(1)
