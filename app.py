@@ -220,16 +220,15 @@ def solve_turnstile(sb, timeout=300) -> bool:
             next_click = now
         if now >= next_click:
             # 弹窗还没出来就继续静等, 别乱点触发广告
-            has_widget = js(sb, """
-                return !!document.querySelector(
-                    '.cf-turnstile, iframe[src*="challenges.cloudflare.com"]');
-            """, False)
+            src_now = sb.get_page_source()
+            has_widget = ('cf-turnstile' in src_now
+                          and 'Final Sponsored' in src_now
+                          and 'Continue & Renew' in src_now)
             if not has_widget:
-                diag = js(sb, """
-                    return 'vis=' + document.visibilityState
-                        + ' focus=' + document.hasFocus()
-                        + ' text=' + document.body.innerText.slice(0, 250);
-                """, "JS失败")
+                try:
+                    diag = sb.get_text("body")[:250].replace("\n", " ")
+                except Exception as e:
+                    diag = f"读页面失败 {e}"
                 print(f"[*] 页面20秒倒计时: {diag}")
                 quiet_until = now + 15
                 next_click = None
