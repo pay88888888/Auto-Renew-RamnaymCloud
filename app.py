@@ -9,20 +9,16 @@ def page_url(sb):
 def run_js(sb,expr):
  try:return sb.execute_script(expr)
  except Exception as e:raise RuntimeError("CDP 页面脚本执行失败: "+repr(e)) from e
-def click_text(sb,text,timeout=15):
- log("准备定位并点击:",text);deadline=time.monotonic()+timeout;last_error=None
- selectors=['button[type="submit"]','form button','button'] if text=="Access Console" else ['button','a','[role="button"]']
+def click_text(sb,text,timeout=20,exact=False):
+ log("准备定位按钮:",text);deadline=time.monotonic()+timeout;last_error=None
  while time.monotonic()<deadline:
-  for selector in selectors:
-   try:sb.click(selector,timeout=2);log("CSS 按钮点击成功:",selector);return True
-   except Exception as e:last_error=e
   try:
    target=json.dumps(text,ensure_ascii=False)
-   script=f"(() => {{const target={target};const nodes=Array.from(document.querySelectorAll('button,a,[role=\"button\"],input[type=\"submit\"]'));const el=nodes.find(n=>{{const label=(n.innerText||n.textContent||n.value||n.getAttribute('aria-label')||'').trim();const s=getComputedStyle(n);const r=n.getBoundingClientRect();return label.includes(target)&&!n.disabled&&n.getAttribute('aria-disabled')!=='true'&&s.visibility!=='hidden'&&s.display!=='none'&&r.width>0&&r.height>0;}});if(!el)return false;el.scrollIntoView({{block:'center'}});el.click();return true;}})()"
-   if sb.execute_script(script):log("DOM 文字定位点击成功:",text);return True
+   script=f"(() => {{const target={target}.toLowerCase();const nodes=Array.from(document.querySelectorAll('button,a,[role=\"button\"],input[type=\"submit\"]'));const el=nodes.find(n=>{{const label=(n.innerText||n.textContent||n.value||'').trim().toLowerCase();const r=n.getBoundingClientRect();const s=getComputedStyle(n);return label.includes(target)&&!n.disabled&&r.width>0&&r.height>0&&s.display!=='none';}});if(!el)return false;el.scrollIntoView({{block:'center'}});el.click();return true;}})()"
+   if run_js(sb,script):log("按钮点击成功:",text);return True
   except Exception as e:last_error=e
   sb.sleep(1)
- raise RuntimeError("无法点击页面元素: "+text)
+ raise RuntimeError(f"无法定位或点击按钮: {text}; 最后错误: {last_error!r}")
 def fill_input(sb,sel,val,label):
  try:sb.click(sel);sb.clear(sel);sb.type(sel,val)
  except Exception as e:raise RuntimeError(f"{label}输入失败，选择器 {sel}: {e!r}") from e
