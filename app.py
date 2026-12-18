@@ -176,15 +176,10 @@ def solve_turnstile(sb, timeout=300) -> bool:
     clicks = 0
     while time.time() - start < timeout:
         if "blitz-ly.com" not in sb.get_current_url():
-            print(f"[*] 被广告跳走 ({sb.get_current_url()}), 返回赞助页")
-            try:
-                sb.go_back()
-                time.sleep(3)
-            except Exception:
-                pass
-            if "blitz-ly.com" not in sb.get_current_url():
-                sb.open(sponsor_url)
-                time.sleep(3)
+            print(f"[*] 被广告跳走 ({sb.get_current_url()}), 重新访问赞助链接")
+            close_extra_tabs(sb)
+            sb.open(sponsor_url)
+            time.sleep(3)
             quiet_until = time.time() + 30
             next_click = None
             continue
