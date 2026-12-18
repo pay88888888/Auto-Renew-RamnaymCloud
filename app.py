@@ -62,7 +62,7 @@ def sponsor_flow(sb, sponsor_url, deadline):
         m = re.search(r"Continue unlocks in (\d+) seconds", text)
         if m:
             print(f"[*] 页面20秒倒计时: {m.group(1)}")
-            time.sleep(2)
+            time.sleep(1)
             continue
         if "Verification ready" in text:
             tok = token_value(sb)
@@ -119,6 +119,19 @@ def main():
         sb.type('input[name="password"]', PASSWORD)
         sb.click('button[type="submit"]')
         time.sleep(4)
+        # 先点 Manage project 进管理页
+        try:
+            sb.execute_script("""
+                return (() => {
+                  var els=[...document.querySelectorAll('a,button')];
+                  var el=els.find(x=>x.textContent.includes('Manage project'));
+                  if(el){el.click(); return 1;}
+                  return 0;
+                })();
+            """)
+            time.sleep(3)
+        except Exception:
+            pass
         sb.open(MANAGE)
         time.sleep(3)
         before = remaining_hours(body_text(sb))
