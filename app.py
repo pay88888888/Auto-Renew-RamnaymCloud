@@ -93,11 +93,15 @@ def close_extra_tabs(sb):
 
 
 def turnstile_token(sb):
-    return js(sb, """
-        var el = document.querySelector(
-            'input[name="cf-turnstile-response"]');
-        return el ? el.value : '';
-    """, "") or ""
+    try:
+        return sb.get_attribute(
+            'input[name="cf-turnstile-response"]', "value") or ""
+    except Exception:
+        return js(sb, """
+            var el = document.querySelector(
+                'input[name="cf-turnstile-response"]');
+            return el ? el.value : '';
+        """, "") or ""
 
 
 def click_turnstile(sb):
