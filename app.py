@@ -145,7 +145,18 @@ def click_turnstile(sb) -> bool:
         except Exception as e:
             print(f"[!] xdotool 点击失败: {e}")
     else:
-        print("[!] 定位不到 Turnstile 坐标")
+        srcs = js(sb, """
+            var out = [];
+            document.querySelectorAll('iframe').forEach(function(el) {
+                var r = el.getBoundingClientRect();
+                out.push((el.src || '').slice(0, 60) + ' '
+                    + Math.round(r.width) + 'x' + Math.round(r.height));
+            });
+            var box = document.querySelector('.cf-turnstile');
+            return 'cfbox=' + (box ? box.getBoundingClientRect().width : 'none')
+                + ' iframes: ' + out.join(' | ');
+        """, "JS失败")
+        print(f"[!] 定位不到 Turnstile 坐标: {srcs}")
     try:
         sb.uc_gui_click_captcha()
         return True
