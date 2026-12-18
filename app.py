@@ -200,6 +200,12 @@ def solve_turnstile(sb, timeout=300) -> bool:
                 return True
         now = time.time()
         if now < quiet_until:
+            try:
+                bt = sb.get_text("body")
+                m = re.search(r"(\d+)\s*s\b", bt)
+                print(f"[*] 页面20秒倒计时: {m.group(1) if m else '?'}")
+            except Exception:
+                pass
             time.sleep(2)
             continue
         if next_click is None:
