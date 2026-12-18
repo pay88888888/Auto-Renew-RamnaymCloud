@@ -127,10 +127,12 @@ def main():
         if before is not None and before > RENEW_WITHIN and not FORCE:
             print("[*] 还没到续期时间, 跳过"); return 0
         clicked = sb.execute_script("""
-            var els=[...document.querySelectorAll('a,button')];
-            var el=els.find(x=>x.textContent.includes('Renew Free'));
-            if(el){el.click(); return el.textContent.trim();}
-            return '';
+            return (() => {
+              var els=[...document.querySelectorAll('a,button')];
+              var el=els.find(x=>x.textContent.includes('Renew Free'));
+              if(el){el.click(); return el.textContent.trim();}
+              return '';
+            })();
         """)
         print(f"[*] 点续期按钮: {clicked}")
         if not clicked:
