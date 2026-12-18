@@ -6,7 +6,7 @@ def remain(sb):
     m=re.search(r"(\d+)h\s*(\d+)m\s*left", sb.get_text("body") or "")
     return f"{m.group(1)}h{m.group(2)}m" if m else "?"
 def click_text(sb, text):
-    sb.execute_script("let e=[...document.querySelectorAll('a,button')].find(x=>x.innerText&&x.innerText.includes(arguments[0])); if(e)e.click();", text)
+    sb.execute_script(f"let e=[...document.querySelectorAll('a,button')].find(x=>x.innerText&&x.innerText.includes('{text}')); if(e)e.click();")
 def main():
     with SB(uc=True, headless=False, agent="desktop", locale_code="zh-CN") as sb:
         sb.open("https://ramnaymcloud.com/login"); sb.sleep(3)
