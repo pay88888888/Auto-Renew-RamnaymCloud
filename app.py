@@ -159,8 +159,13 @@ def sponsor(sb, sponsor_url, deadline):
                     x, y = coords.split(",")[:2]
                     subprocess.run(["xdotool", "mousemove", x, y, "click", "1"], timeout=5)
                 else:
-                    subprocess.run(["xdotool","mousemove","430","340","click","1"],timeout=5)
-                    print("[*] 按截图坐标点盾: 430,340")
+                    rect = sb.execute_script("(()=>{const b=[...document.querySelectorAll('button')].find(e=>e.textContent.includes('Continue'));if(!b)return null;const r=b.getBoundingClientRect();return [Math.round(r.x),Math.round(r.y)]})()")
+                    if rect:
+                        cx, cy = str(rect[0]+60), str(rect[1]-70)
+                        subprocess.run(["xdotool","mousemove",cx,cy,"click","1"],timeout=5)
+                        print(f"[*] 按当次截图按钮位置点盾: {cx},{cy}")
+                    else:
+                        sb.uc_gui_click_captcha()
             except Exception as e:
                 print(f"[!] 点盾失败: {e}")
             # 90秒还没token就重开赞助页(最多2次), 不原地空转7分钟
