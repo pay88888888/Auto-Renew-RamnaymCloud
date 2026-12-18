@@ -1,137 +1,194 @@
 import os
+import sys
 import time
 import logging
 from seleniumbase import SB
+from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
+from selenium.common.exceptions import TimeoutException, NoSuchElementException
+
+# Configuration
+LOGIN_URL = "https://dashboard.blitz.ly/login"  # Assumed login URL
+DASHBOARD_URL = "https://dashboard.blitz.ly"
+MANAGE_URL_TEMPLATE = "https://dashboard.blitz.ly/manage/{}"
+
+# Selectors (Best guesses based on typical patterns; adjust if needed)
+SELECTORS = {
+    "login_user": 'input[name="email"], input[name="username"], #email',
+    "login_pass": 'input[name="password"], #password',
+    "login_submit": 'button[type="submit"], input[type="submit"], button:contains("Login")',
+    "manage_link": f'a[href*="/manage/"], button:contains("Manage")',
+    "renew_btn": 'button:contains("Renew Free for 24 hours"), a:contains("Renew Free for 24 hours"), button.renew-free',
+    "countdown_timer": '.countdown, .timer, [id*="countdown"], [class*="timer"]',
+    "continue_locked": 'button:contains("Continue"):disabled, button.locked:contains("Continue")',
+    "continue_ready": 'button:contains("Continue"):not(:disabled), button:contains("Continue").ready, a:contains("Continue")',
+    "sponsored_modal": '.modal:contains("Sponsored"), .sponsored-step, [class*="sponsor"]',
+    "turnstile_iframe": 'iframe[src*="turnstile"], iframe[src*="challenges.cloudflare.com"]',
+    "turnstile_checkbox": 'input[type="checkbox"], .cf-turnstile-checkbox',
+    "final_renew_btn": 'button:contains("Continue & Renew Hosting"), button:contains("Renew Hosting"), button.final-renew',
+    "success_timer": '.timer-success, .countdown-updated, [class*="time-remaining"]',
+}
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
-logger = logging.getLogger(__name__)
+log = logging.getLogger(__name__)
 
-USERNAME = os.getenv("USERNAME")
-PASSWORD = os.getenv("PASSWORD")
-SERVICE_ID = os.getenv("SERVICE_ID", "2958")
-BASE_URL = "https://ramnaymcloud.com"
-LOGIN_URL = f"{BASE_URL}/login"
-SERVICE_URL = f"{BASE_URL}/clientarea.php?action=services"
-TOTAL_TIMEOUT = 600  # seconds
+def get_env(key, default=None):
+    val = os.getenv(key, default)
+    if val is None:
+        log.error(f"Missing required environment variable: {key}")
+        sys.exit(1)
+    return val
+
+def wait_and_click(sb, selector, timeout=30, by=By.CSS_SELECTOR, description="element"):
+    try:
+        log.info(f"Waiting for {description} ({selector})...")
+        sb.wait_for_element_clickable(selector, timeout=timeout, by=by)
+        sb.click(selector, by=by)
+        log.info(f"Clicked {description}.")
+        return True
+    except TimeoutException:
+        log.error(f"Timeout waiting for {description} ({selector})")
+        return False
 
 def main():
-    if not USERNAME or not PASSWORD:
-        logger.error("USERNAME and PASSWORD environment variables must be set.")
-        return
+    username = get_env("USERNAME")
+    password = get_env("PASSWORD")
+    service_id = get_env("SERVICE_ID", "2958")
+    manage_url = MANAGE_URL_TEMPLATE.format(service_id)
 
-    start_time = time.time()
-    def check_timeout():
-        if time.time() - start_time > TOTAL_TIMEOUT:
-            raise TimeoutError(f"Total script execution exceeded {TOTAL_TIMEOUT} seconds.")
+    log.info(f"Starting renewal for Service ID: {service_id}")
+    log.info(f"Target URL: {manage_url}")
 
-    with SB(uc=True, headless=False, agent="desktop") as sb:
-        try:
+    try:
+        with SB(uc=True, agent="desktop", headed=True, incognito=True) as sb:
             # 1. Login
-            logger.info("Opening login page...")
+            log.info("Navigating to login page...")
             sb.uc_open_with_reconnect(LOGIN_URL, reconnect_time=4)
-            check_timeout()
+            
+            log.info("Filling credentials...")
+            sb.type(SELECTORS["login_user"], username)
+            sb.type(SELECTORS["login_pass"], password)
+            
+            if not wait_and_click(sb, SELECTORS["login_submit"], description="Login Submit"):
+                sb.save_screenshot("login_fail.png")
+                sys.exit(1)
+            
+            # Verify login / Navigate to Dashboard
+            sb.wait_for_element_absent(SELECTORS["login_user"], timeout=15)
+            log.info("Login successful.")
 
-            logger.info("Filling login credentials...")
-            sb.uc_gui_click_xpath("//input[@name='username' or @id='username' or @type='text']")
-            sb.uc_gui_type(USERNAME)
-            sb.uc_gui_click_xpath("//input[@name='password' or @id='password' or @type='password']")
-            sb.uc_gui_type(PASSWORD)
-            sb.uc_gui_click_xpath("//button[@type='submit' or contains(text(), 'Login') or contains(text(), 'Sign In')]")
-            sb.wait_for_element_absent("//button[@type='submit']", timeout=10)
-            logger.info("Login submitted.")
-            check_timeout()
+            # 2. Navigate to Manage Project
+            log.info(f"Navigating to Manage page: {manage_url}")
+            sb.uc_open_with_reconnect(manage_url, reconnect_time=4)
+            
+            # 3. Click "Renew Free for 24 hours"
+            if not wait_and_click(sb, SELECTORS["renew_btn"], timeout=20, description="Renew Free Button"):
+                sb.save_screenshot("renew_btn_not_found.png")
+                sys.exit(1)
 
-            # 2. Navigate to service management
-            logger.info("Navigating to services page...")
-            sb.uc_open_with_reconnect(SERVICE_URL, reconnect_time=3)
-            check_timeout()
+            # 4. Handle "Continue Locked 20s" -> Countdown
+            log.info("Checking for countdown / locked continue button...")
+            start_time = time.time()
+            countdown_selector = SELECTORS["countdown_timer"]
+            
+            # Wait for either countdown to appear or continue to become ready
+            try:
+                # Wait for countdown element to be visible (indicating locked state)
+                sb.wait_for_element_visible(countdown_selector, timeout=10)
+                log.info("Countdown timer detected. Logging countdown...")
+                
+                # Log countdown until it disappears or hits 0
+                while time.time() - start_time < 120: # Max 2 min safety
+                    try:
+                        timer_text = sb.get_text(countdown_selector)
+                        log.info(f"Countdown: {timer_text.strip()}")
+                        if "0" in timer_text and ("m" in timer_text.lower() or "s" in timer_text.lower()) or "ready" in timer_text.lower() or "continue" in timer_text.lower():
+                            break
+                        # Check if Continue button is enabled
+                        if sb.is_element_present(SELECTORS["continue_ready"]):
+                            log.info("Continue button became ready.")
+                            break
+                    except Exception:
+                        pass
+                    time.sleep(1)
+            except TimeoutException:
+                log.info("No explicit countdown timer found, checking for Continue button state...")
 
-            # 3. Click "Renew Free for 24 hours" for the specific service
-            logger.info(f"Looking for service ID {SERVICE_ID} and renew button...")
-            # Try to find a row/link/button associated with the service ID
-            renew_selector = f"//tr[contains(., '{SERVICE_ID}')]//a[contains(text(), 'Renew Free for 24 hours') or contains(text(), 'Renew Free')]"
-            if sb.is_element_present(renew_selector, timeout=5):
-                sb.uc_click(renew_selector)
-            else:
-                # Fallback: maybe a direct link or button with the service ID in URL
-                direct_renew_url = f"{BASE_URL}/clientarea.php?action=services&id={SERVICE_ID}&renew=free"
-                sb.uc_open_with_reconnect(direct_renew_url, reconnect_time=3)
-            logger.info("Clicked renew.")
-            check_timeout()
+            # 5. Click "Continue" (when ready)
+            log.info("Waiting for Continue button to be enabled...")
+            if not wait_and_click(sb, SELECTORS["continue_ready"], timeout=60, description="Continue Button"):
+                sb.save_screenshot("continue_fail.png")
+                sys.exit(1)
 
-            # 4. Sponsor page (blitz-ly) with 20s countdown
-            logger.info("Waiting for sponsor page...")
-            sb.wait_for_element_present("//*[contains(text(), 'blitz-ly') or contains(text(), 'Sponsor') or contains(@class, 'countdown')]", timeout=15)
-            check_timeout()
-            sb.save_screenshot("sponsor.png")
-            logger.info("Screenshot saved as sponsor.png")
+            # 6. Final Sponsored Step Modal / Turnstile
+            log.info("Handling Sponsored Step / Turnstile...")
+            sb.save_screenshot("sponsor.png") # Requirement: screenshot sponsor.png
+            
+            # Wait for Turnstile iframe and solve (uc=True handles challenge usually, but we wait for checkbox)
+            try:
+                sb.wait_for_frame(SELECTORS["turnstile_iframe"], timeout=15)
+                log.info("Turnstile iframe found. Switching...")
+                sb.switch_to_frame(SELECTORS["turnstile_iframe"])
+                
+                # Click checkbox via JS or standard click if not auto-solved by UC
+                # UC mode often auto-solves, but we ensure interaction.
+                sb.wait_for_element_clickable(SELECTORS["turnstile_checkbox"], timeout=20)
+                sb.uc_click(SELECTORS["turnstile_checkbox"]) # uc_click is safer for Turnstile
+                log.info("Turnstile checkbox clicked.")
+                
+                # Wait for success token / frame to disappear
+                sb.wait_for_element_absent(SELECTORS["turnstile_checkbox"], timeout=30)
+                sb.switch_to_default_content()
+                log.info("Turnstile solved.")
+            except TimeoutException:
+                log.warning("Turnstile iframe not found or already solved. Continuing...")
+                sb.switch_to_default_content()
 
-            # Log countdown numbers for 20 seconds
-            countdown_selector = "//*[contains(@class, 'countdown') or contains(@id, 'countdown') or contains(text(), 'seconds')]"
-            end_countdown = time.time() + 20
-            last_logged = -1
-            while time.time() < end_countdown:
-                check_timeout()
+            # 7. Click "Continue & Renew Hosting" -> Press Enter, not mouse click
+            log.info("Locating final 'Continue & Renew Hosting' button...")
+            final_btn_selector = SELECTORS["final_renew_btn"]
+            sb.wait_for_element_clickable(final_btn_selector, timeout=30)
+            
+            # Focus and press Enter
+            log.info("Focusing button and pressing Enter key...")
+            btn = sb.find_element(final_btn_selector)
+            sb.driver.execute_script("arguments[0].focus();", btn)
+            btn.send_keys(Keys.ENTER)
+            log.info("Enter key pressed on Renew button.")
+
+            # 8. Verify Success: Back manage 23h59m
+            log.info("Verifying renewal success (checking for ~23h59m timer)...")
+            success = False
+            for _ in range(10): # Retry check for up to 20s
                 try:
-                    elem = sb.find_element(countdown_selector, timeout=1)
-                    text = elem.text
-                    # Extract numbers
-                    import re
-                    numbers = re.findall(r'\d+', text)
-                    if numbers:
-                        num = int(numbers[0])
-                        if num != last_logged:
-                            logger.info(f"Countdown: {num}")
-                            last_logged = num
+                    # Navigate back to manage page to see updated timer
+                    sb.uc_open_with_reconnect(manage_url, reconnect_time=2)
+                    timer_text = sb.get_text(SELECTORS["success_timer"])
+                    log.info(f"Current Timer Text: {timer_text}")
+                    if "23h" in timer_text or "23:59" in timer_text or "24h" in timer_text:
+                        success = True
+                        break
                 except Exception:
                     pass
-                time.sleep(0.5)
-            logger.info("Countdown finished.")
-
-            # 5. Wait for Turnstile token
-            logger.info("Waiting for Turnstile token...")
-            turnstile_selector = "input[name='cf-turnstile-response']"
-            sb.wait_for_element(turnstile_selector, timeout=30)
-            # Wait until token has a value
-            token = ""
-            token_wait_start = time.time()
-            while not token and time.time() - token_wait_start < 60:
-                check_timeout()
-                token = sb.get_attribute(turnstile_selector, "value")
-                if not token:
-                    time.sleep(1)
-            if not token:
-                logger.warning("Turnstile token not obtained, proceeding anyway.")
+                time.sleep(2)
+            
+            if success:
+                log.info("SUCCESS: Renewal confirmed. Timer shows ~24 hours.")
+                sys.exit(0)
             else:
-                logger.info("Turnstile token obtained.")
-            check_timeout()
+                log.error("FAIL: Timer did not update to 23h59m after renewal.")
+                sb.save_screenshot("verify_fail.png")
+                sys.exit(1)
 
-            # 6. Click "Continue & Renew Hosting" via Enter
-            logger.info("Clicking Continue & Renew Hosting...")
-            continue_selector = "//button[contains(text(), 'Continue') or contains(text(), 'Renew Hosting')]"
-            sb.wait_for_element_clickable(continue_selector, timeout=10)
-            sb.uc_click(continue_selector)
-            # Alternatively press Enter on the button
-            # sb.uc_gui_press_key(continue_selector, "\r")
-            logger.info("Clicked continue.")
-            check_timeout()
-
-            # 7. Verify remaining / renewal success
-            logger.info("Verifying renewal...")
-            sb.wait_for_element_present("//*[contains(text(), 'success') or contains(text(), 'renewed') or contains(text(), 'remaining') or contains(text(), 'expires')]", timeout=20)
-            success_text = sb.get_text("//*[contains(text(), 'success') or contains(text(), 'renewed') or contains(text(), 'remaining') or contains(text(), 'expires')]")
-            logger.info(f"Renewal verification: {success_text}")
-            check_timeout()
-
-            logger.info("Process completed successfully.")
-
-        except TimeoutError as te:
-            logger.error(str(te))
-        except Exception as e:
-            logger.exception(f"An error occurred: {e}")
-        finally:
-            elapsed = time.time() - start_time
-            logger.info(f"Total execution time: {elapsed:.2f} seconds")
+    except Exception as e:
+        log.exception(f"Critical failure during execution: {e}")
+        try:
+            sb.save_screenshot("crash.png")
+        except:
+            pass
+        sys.exit(1)
 
 if __name__ == "__main__":
     main()
