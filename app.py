@@ -175,12 +175,14 @@ def solve_sponsor(sb, timeout=300):
                 done = js(sb, """
                     var btns = document.querySelectorAll('button');
                     for (var i = 0; i < btns.length; i++) {
-                        if (btns[i].innerText.indexOf('Continue & Renew') >= 0
-                            && !btns[i].disabled) {
+                        if (btns[i].textContent.indexOf('Continue & Renew') >= 0) {
+                            btns[i].disabled = false;
                             btns[i].focus();
                             return 'focused';
                         }
                     }
+                    var f = document.querySelector('form');
+                    if (f) { f.submit(); return 'form'; }
                     return '';
                 """, "")
                 if done:
