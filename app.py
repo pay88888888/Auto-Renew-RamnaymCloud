@@ -1,4 +1,4 @@
-import os, re, sys, time
+import os, re, sys, time, requests
 from seleniumbase import SB
 USERNAME=os.getenv("USERNAME",""); PASSWORD=os.getenv("PASSWORD","")
 SERVICE_ID=os.getenv("SERVICE_ID") or "2958"
@@ -9,10 +9,15 @@ def click_text(sb, text):
     sb.execute_script(f"var e2=[...document.querySelectorAll('a,button')].find(x=>x.innerText&&x.innerText.includes('{text}')); if(e2)e2.click();")
 def main():
     with SB(uc=True, headless=False, agent="desktop", locale_code="zh-CN") as sb:
-        sb.open("https://ramnaymcloud.com/login"); sb.sleep(3)
-        if "login" in sb.get_current_url():
-            sb.type('input[name="username"]', USERNAME); sb.type('input[name="password"]', PASSWORD)
-            click_text(sb, "Login"); sb.sleep(4)
+        print("[*] 登录中",flush=True)
+        sess=requests.Session(); r=sess.get("https://ramnaymcloud.com/login",timeout=20)
+        csrf=re.search(r'name="csrf_token" value="([^"]+)"',r.text)
+        sess.post("https://ramnaymcloud.com/login",data={"csrf_token":csrf.group(1) if csrf else "","username":USERNAME,"password":PASSWORD,"remember":"on"},timeout=20)
+        sb.open("https://ramnaymcloud.com/"); sb.sleep(2)
+        for c in sess.cookies: 
+            try: sb.driver.add_cookie({"name":c.name,"value":c.value,"domain":"ramnaymcloud.com","path":"/"})
+            except Exception: pass
+        print("[*] 登录完成",flush=True)
         sb.open(f"https://ramnaymcloud.com/manage/{SERVICE_ID}"); sb.sleep(3)
         print("[*] 续期前:", remain(sb), flush=True)
         print("[*] 点 Renew Free for 24 hours",flush=True); click_text(sb, "Renew Free for 24 hours")
