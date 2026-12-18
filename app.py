@@ -9,7 +9,7 @@ def click_text(sb,text):
     sb.execute_script(f"var e2=[...document.querySelectorAll('a,button')].find(x=>x.innerText&&x.innerText.includes('{text}')); if(e2)e2.click();")
 def main():
     with SB(uc=True, headless=False, agent="desktop", locale_code="zh-CN") as sb:
-        sb.open("https://ramnaymcloud.com/login"); sb.sleep(3)
+        sb.uc_open_with_reconnect("https://ramnaymcloud.com/login",4); sb.sleep(3)
         print("[*] 输入账号",flush=True); sb.type('input[name="username"]',USERNAME)
         print("[*] 输入密码",flush=True); sb.type('input[name="password"]',PASSWORD)
         print("[*] 点登录",flush=True); click_text(sb,"Login"); sb.sleep(5)
