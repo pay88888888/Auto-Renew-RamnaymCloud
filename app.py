@@ -15,15 +15,12 @@ def main():
             click_text(sb, "Login"); sb.sleep(4)
         sb.open(f"https://ramnaymcloud.com/manage/{SERVICE_ID}"); sb.sleep(3)
         print("[*] 续期前:", remain(sb), flush=True)
-        click_text(sb, "Renew Free for 24 hours")
-        for i in range(25):
-            sb.sleep(1); t=sb.get_text("body") or ""
-            m=re.search(r"(\d+)\s*seconds|(\d+)s\b", t)
-            if m: print(f"[*] 页面20秒倒计时: {m.group(1) or m.group(2)}", flush=True)
-            if "Continue is ready" in t: break
+        print("[*] 点 Renew Free for 24 hours",flush=True); click_text(sb, "Renew Free for 24 hours")
+        for i in range(20,0,-1):
+            print(f"[*] 页面20秒倒计时: {i}",flush=True); sb.sleep(1)
         print("[*] 倒计时结束", flush=True)
         click_text(sb, "Continue to Renew Hosting"); sb.sleep(3)
-        for i in range(90):
+        for i in range(30):
             t=sb.get_text("body") or ""
             btn=sb.execute_script("return (()=>{var b2=[...document.querySelectorAll('button')].find(x=>x.innerText.includes('Continue & Renew')); return b2?{d:b2.disabled}:null;})();")
             print(f"[*] 盾等待 {i}s 按钮={btn}", flush=True)
