@@ -168,43 +168,20 @@ def click_turnstile(sb) -> bool:
 
 
 def solve_turnstile(sb, timeout=180) -> bool:
-    """赞助页流程 (手动实测):
-    倒计时 20 秒后弹窗自动出现, Turnstile 自动验证通过 (不用点复选框),
-    然后提交 Continue & Renew Hosting。鼠标点会被透明广告层截走,
-    所以用 JS 直接提交表单。广告脚本可能把整页跳走, 跳走了就重开赞助页。"""
+    """赞助页流程, 模仿 eooce/Auto-Renew-Bothosting 的过盾方式:
+    弹窗出现后每约 10 秒点一次 Turnstile 复选框, 直到拿到 token。
+    点之前先删透明广告层, 不然点击被广告截走。"""
     sponsor_url = sb.get_current_url()
     start = time.time()
-    clicked_checkbox = False
+    next_click = time.time() + 25  # 先等倒计时 20 秒 + 弹窗渲染
+    clicks = 0
     while time.time() - start < timeout:
-        # 被广告整页跳走就重开赞助页
         if "blitz-ly.com" not in sb.get_current_url():
             print(f"[*] 被广告跳走 ({sb.get_current_url()}), 重开赞助页")
             sb.open(sponsor_url)
+            next_click = time.time() + 25
             time.sleep(3)
             continue
-        # Actions 环境里 Turnstile 可能不自动过, 等 40 秒还没 token
-        # 就点一次复选框 (只点一次, 反复点会重置)
-        if not clicked_checkbox and time.time() - start > 40:
-            coords = js(sb, TS_COORDS_JS, None)
-            print(f"[*] 自动验证没过, 点一次复选框 coords={coords}")
-            # 先把盖在验证框上的透明广告层删掉, 不然点击会被广告截走
-            removed = js(sb, """
-                var n = 0;
-                document.querySelectorAll('body *').forEach(function(el) {
-                    var st = getComputedStyle(el);
-                    var r = el.getBoundingClientRect();
-                    if ((st.position === 'fixed' || st.position === 'absolute')
-                        && r.width >= innerWidth * 0.9 && r.height >= innerHeight * 0.9
-                        && !el.querySelector('input[name="cf-turnstile-response"]')
-                        && el.innerText.trim().length < 50) {
-                        el.remove(); n++;
-                    }
-                });
-                return n;
-            """, 0)
-            print(f"[*] 删除广告覆盖层 {removed} 个")
-            click_turnstile(sb)
-            clicked_checkbox = True
         if turnstile_token(sb):
             print("[+] Turnstile 已通过, 提交续期")
             submitted = js(sb, """
@@ -226,28 +203,32 @@ def solve_turnstile(sb, timeout=180) -> bool:
                 time.sleep(5)
                 close_extra_tabs(sb)
                 return True
-        time.sleep(3)
+        if time.time() >= next_click:
+            clicks += 1
+            removed = js(sb, """
+                var n = 0;
+                document.querySelectorAll('body *').forEach(function(el) {
+                    var st = getComputedStyle(el);
+                    var r = el.getBoundingClientRect();
+                    if ((st.position === 'fixed' || st.position === 'absolute')
+                        && r.width >= innerWidth * 0.9 && r.height >= innerHeight * 0.9
+                        && !el.querySelector('input[name="cf-turnstile-response"]')
+                        && el.innerText.trim().length < 50) {
+                        el.remove(); n++;
+                    }
+                });
+                return n;
+            """, 0)
+            print(f"[*] 第 {clicks} 次点击 Turnstile (删广告层 {removed} 个)")
+            click_turnstile(sb)
+            close_extra_tabs(sb)
+            next_click = time.time() + 10
+        time.sleep(2)
     print("[!] Turnstile 超时未通过")
     try:
         print(f"[*] 当前页面: {sb.get_current_url()} | {sb.get_title()}")
-        diag = js(sb, """
-            var out = [];
-            var ifr = document.querySelectorAll('iframe');
-            out.push('iframes: ' + ifr.length);
-            for (var i = 0; i < ifr.length; i++) {
-                var r = ifr[i].getBoundingClientRect();
-                out.push('iframe w=' + Math.round(r.width) + ' h=' + Math.round(r.height)
-                         + ' src=' + (ifr[i].src || '').slice(0, 80));
-            }
-            out.push('token input: ' + !!document.querySelector('input[name="cf-turnstile-response"]'));
-            out.push('buttons: ' + Array.from(document.querySelectorAll('button'))
-                .map(b => b.innerText.trim() + (b.disabled ? '(disabled)' : '')).join(' / '));
-            out.push('body: ' + document.body.innerText.slice(0, 500).replace(/\n+/g, ' | '));
-            return out.join('\n');
-        """, "")
-        print("[diag] " + str(diag).replace("\n", "\n[diag] "))
-    except Exception as e:
-        print(f"[diag] 诊断失败: {e}")
+    except Exception:
+        pass
     return False
 
 
