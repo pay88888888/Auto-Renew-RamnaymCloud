@@ -1,4 +1,4 @@
-import os, re, sys, time, requests
+import os, re, sys, time, requests, subprocess
 from seleniumbase import SB
 USERNAME=os.getenv("USERNAME",""); PASSWORD=os.getenv("PASSWORD","")
 SERVICE_ID=os.getenv("SERVICE_ID") or "2958"
@@ -32,6 +32,10 @@ def main():
             if btn and not btn["d"]: break
             sb.sleep(1)
         sb.save_screenshot("sponsor.png")
+        pos=sb.execute_script("return (()=>{var b2=[...document.querySelectorAll('button')].find(x=>x.innerText.includes('Continue & Renew')); if(!b2)return null; var r=b2.getBoundingClientRect(); return [r.x+60,r.y-70];})();")
+        print("[*] 盾坐标",pos,flush=True)
+        if pos: subprocess.run(["xdotool","mousemove",str(int(pos[0])),str(int(pos[1])),"click","1"])
+        sb.sleep(3)
         sb.execute_script("var b2=[...document.querySelectorAll('button')].find(x=>x.innerText.includes('Continue & Renew')); if(b2){b2.focus();}")
         sb.press_keys("body", "\n"); sb.sleep(6)
         sb.open(f"https://ramnaymcloud.com/manage/{SERVICE_ID}"); sb.sleep(3)
