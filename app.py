@@ -167,20 +167,29 @@ def click_turnstile(sb) -> bool:
         return False
 
 
-def solve_turnstile(sb, timeout=180) -> bool:
-    """赞助页流程, 模仿 eooce/Auto-Renew-Bothosting 的过盾方式:
-    弹窗出现后每约 10 秒点一次 Turnstile 复选框, 直到拿到 token。
-    点之前先删透明广告层, 不然点击被广告截走。"""
+def solve_turnstile(sb, timeout=300) -> bool:
+    """赞助页流程: 进度条要连续走完 20 秒才出 CF 盾弹窗。
+    期间不能点任何东西 (点/删层都会跳广告, 进度条重置)。
+    被广告整页跳走就返回上一页, 进度条重新走。
+    弹窗出来后每约 10 秒点一次复选框 (eooce 的法子), 直到拿到 token。"""
     sponsor_url = sb.get_current_url()
     start = time.time()
-    next_click = time.time() + 25  # 先等倒计时 20 秒 + 弹窗渲染
+    quiet_until = time.time() + 30  # 进度条 20 秒 + 弹窗渲染, 静等不动
+    next_click = None
     clicks = 0
     while time.time() - start < timeout:
         if "blitz-ly.com" not in sb.get_current_url():
-            print(f"[*] 被广告跳走 ({sb.get_current_url()}), 重开赞助页")
-            sb.open(sponsor_url)
-            next_click = time.time() + 25
-            time.sleep(3)
+            print(f"[*] 被广告跳走 ({sb.get_current_url()}), 返回赞助页")
+            try:
+                sb.go_back()
+                time.sleep(3)
+            except Exception:
+                pass
+            if "blitz-ly.com" not in sb.get_current_url():
+                sb.open(sponsor_url)
+                time.sleep(3)
+            quiet_until = time.time() + 30
+            next_click = None
             continue
         if turnstile_token(sb):
             print("[+] Turnstile 已通过, 提交续期")
@@ -203,33 +212,24 @@ def solve_turnstile(sb, timeout=180) -> bool:
                 time.sleep(5)
                 close_extra_tabs(sb)
                 return True
-        if time.time() >= next_click:
+        now = time.time()
+        if now < quiet_until:
+            time.sleep(2)
+            continue
+        if next_click is None:
+            next_click = now
+        if now >= next_click:
+            # 弹窗还没出来就继续静等, 别乱点触发广告
+            has_widget = js(sb, """
+                return !!document.querySelector(
+                    '.cf-turnstile, iframe[src*="challenges.cloudflare.com"]');
+            """, False)
+            if not has_widget:
+                print("[*] 弹窗还没出来, 继续等进度条")
+                quiet_until = now + 15
+                next_click = None
+                continue
             clicks += 1
-            diag = js(sb, """
-                var out = [];
-                var els = document.querySelectorAll(
-                    '.cf-turnstile, iframe, [class*="modal"], [id*="modal"]');
-                els.forEach(function(el) {
-                    var r = el.getBoundingClientRect();
-                    var st = getComputedStyle(el);
-                    out.push(el.tagName + '.' + (el.className || '').toString().slice(0, 30)
-                        + ' ' + Math.round(r.x) + ',' + Math.round(r.y)
-                        + ' ' + Math.round(r.width) + 'x' + Math.round(r.height)
-                        + ' disp=' + st.display + ' vis=' + st.visibility);
-                });
-                return 'vis=' + document.visibilityState + ' focus=' + document.hasFocus() + ' text=' + document.body.innerText.replace(/\s+/g,' ').slice(0,150) + ' || ' + out.join(' | ').slice(0, 300);
-            """, "JS失败")
-            print(f"[*] 诊断元素: {diag}")
-            # 有些情况下弹窗要手动点 Continue 才出来
-            js(sb, """
-                var els = document.querySelectorAll('a, button');
-                for (var i = 0; i < els.length; i++) {
-                    if (els[i].innerText.indexOf('Continue to Renew') >= 0) {
-                        els[i].click(); return 'clicked-continue';
-                    }
-                }
-                return '';
-            """, "")
             removed = js(sb, """
                 var n = 0;
                 document.querySelectorAll('body *').forEach(function(el) {
@@ -244,18 +244,10 @@ def solve_turnstile(sb, timeout=180) -> bool:
                 });
                 return n;
             """, 0)
-            try:
-                subprocess.run(["xdotool", "mousemove", str(400 + clicks * 37 % 500),
-                                str(300 + clicks * 53 % 400)], timeout=3)
-            except Exception:
-                pass
-            js(sb, "window.focus(); window.scrollTo(0, 200);"
-                   " document.dispatchEvent(new Event('visibilitychange'));"
-                   " return '';", "")
             print(f"[*] 第 {clicks} 次点击 Turnstile (删广告层 {removed} 个)")
             click_turnstile(sb)
             close_extra_tabs(sb)
-            next_click = time.time() + 10
+            next_click = now + 10
         time.sleep(2)
     print("[!] Turnstile 超时未通过")
     try:
