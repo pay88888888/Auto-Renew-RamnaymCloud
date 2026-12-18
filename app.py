@@ -194,6 +194,12 @@ def solve_sponsor(sb, timeout=300):
                     time.sleep(5)
                     close_extra_tabs(sb)
                     return True
+                if time.time() - start > 90:
+                    print("[!] 提交按钮一直不可用, 重新打开赞助链接重走倒计时")
+                    sb.open(sponsor_url)
+                    time.sleep(3)
+                    start = time.time()
+                    continue
                 print("[!] 提交按钮还不可用, 继续等")
                 time.sleep(2)
                 continue
