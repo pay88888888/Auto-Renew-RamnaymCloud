@@ -16,7 +16,7 @@ FORCE = os.environ.get("FORCE_RENEW", "").lower() == "true"
 RENEW_WITHIN = float(os.environ.get("RENEW_WITHIN_HOURS") or "7")
 PROXY = os.environ.get("PROXY") or os.environ.get("PROXY_URL", "")
 UA = "Mozilla/5.0 (Linux; Android 14; MIX 4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-TOTAL_LIMIT = 360  # 硬上限6分钟, 不再挂1小时
+TOTAL_LIMIT = 600  # 硬上限6分钟, 不再挂1小时
 
 def remaining(text):
     m = re.search(r"(\d+)h\s*(\d+)m\s*left", text or "")
@@ -169,7 +169,7 @@ def sponsor(sb, sponsor_url, deadline):
             except Exception as e:
                 print(f"[!] 点盾失败: {e}")
             # 90秒还没token就重开赞助页(最多2次), 不原地空转7分钟
-            if time.time()-modal_since > 120 and reopens < 2:
+            if time.time()-modal_since > 240 and reopens < 1:
                 reopens+=1; modal_since=None; diag_done=False; warned=False
                 print(f"[!] 盾120秒没加载, 重开赞助页第{reopens}次")
                 sb.open(sponsor_url); time.sleep(3); continue
