@@ -23,7 +23,7 @@ with SB(uc=True,headless=False,agent="desktop",locale_code="zh-CN") as sb:
   log(f"盾等待 {i}s 按钮={btn}")
   if btn and not btn["d"]:break
   sb.sleep(1)
- sb.save_screenshot("sponsor.png");open("turnstile_coords.json","w").write(json.dumps({"inaccessible":True}))
+ sb.save_screenshot("sponsor.png");open("turnstile_coords.json","w").write(json.dumps(sb.execute_script("return (()=>{var out=[];function scan(r){r.querySelectorAll('iframe,.cf-turnstile').forEach(e=>{var b=e.getBoundingClientRect();out.push({tag:e.tagName,src:e.src||'',title:e.title||'',x:b.x,y:b.y,w:b.width,h:b.height,visible:b.width>0})});r.querySelectorAll('*').forEach(e=>{if(e.shadowRoot)scan(e.shadowRoot)})}scan(document);return{inaccessible:!out.length,items:out,innerWidth:innerWidth,innerHeight:innerHeight,screenX:screenX,screenY:screenY};})();")))
  if not btn or btn["d"]:print("[!] cf验证未通过，停止");sys.exit(1)
  log("回车点蓝色按钮续期")
  sb.execute_script("var b2=[...document.querySelectorAll('button')].find(x=>x.innerText.includes('Continue & Renew'));if(b2)b2.focus();")
