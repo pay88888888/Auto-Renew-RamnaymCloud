@@ -1,45 +1,59 @@
-import os,re,sys,subprocess
+import os, re, sys, traceback
 from seleniumbase import SB
-U=os.getenv("USERNAME","");P=os.getenv("PASSWORD","");SID=os.getenv("SERVICE_ID") or "2958"
+USERNAME=os.getenv("USERNAME","");PASSWORD=os.getenv("PASSWORD","")
+LOGIN_URL="https://ramnaymcloud.com/login";DASHBOARD_URL="https://ramnaymcloud.com/dashboard";SCREENSHOT="sponsor.png"
 def log(*a):print("[*]",*a,flush=True)
-def remain(sb):
- m=re.search(r"(\d+h\s*\d+m\s*left)",sb.get_text("body") or "");return m.group(1) if m else "?"
-def click(sb,t):sb.execute_script(f"var e2=[...document.querySelectorAll('a,button')].find(x=>x.innerText&&x.innerText.includes('{t}'));if(e2)e2.click();")
-with SB(uc=True,headless=False,agent="desktop",locale_code="zh-CN") as sb:
- sb.uc_open_with_reconnect("https://ramnaymcloud.com/login",4);sb.sleep(3)
- log("输入账号");sb.type('input[name="username"]',U)
- log("输入密码");sb.type('input[name="password"]',P)
- log("账号已读取",bool(U),"密码已读取",bool(P));sb.save_screenshot("sponsor.png");log("点登录");click(sb,"Access Console");sb.sleep(8);log("登录后页面",sb.get_current_url());sb.save_screenshot("sponsor.png");
- if "/login" in sb.get_current_url(): print("[!] 登录失败", (sb.get_text("body") or "")[:500]); sys.exit(1)
- sb.open("https://ramnaymcloud.com/dashboard");sb.sleep(3)
- log("点 Manage project");click(sb,"Manage project");sb.sleep(3)
- log("续期前:",remain(sb))
- log("点 Renew Free for 24 hours");click(sb,"Renew Free for 24 hours");sb.sleep(3)
- link=sb.get_current_url();log("当前页面链接",link)
- for attempt in range(3):
-  for i in range(20,0,-1):
-   log(f"页面20秒倒计时: {i}");sb.sleep(1)
-   if "blitz-ly" not in sb.get_current_url():log("跳广告，重新打开当前页面");sb.open(link);sb.sleep(2);break
-  else:break
- log("倒计时结束，加载cf盾");click(sb,"Continue to Renew Hosting");sb.sleep(3)
- for i in range(30):
-  btn=sb.execute_script("return (()=>{var b2=[...document.querySelectorAll('button')].find(x=>x.innerText.includes('Continue & Renew'));return b2?{d:b2.disabled}:null;})();")
-  log(f"盾等待 {i}s 按钮={btn}")
-  if btn and not btn["d"]:break
-  sb.sleep(1)
- sb.save_screenshot("sponsor.png")
- frames=sb.driver.find_elements("tag name","iframe");pos=None
+def save_screenshot(sb,name=SCREENSHOT):
+ try:sb.save_screenshot(name);log("截图已保存:",name)
+ except Exception as e:log("截图保存失败:",repr(e))
+def check_browser(sb):
+ try:return sb.driver.current_url
+ except Exception as e:raise RuntimeError("ChromeDriver 浏览器会话已断开") from e
+def click_text(sb,text):
+ result=sb.execute_script("const t=arguments[0];const el=[...document.querySelectorAll('button,a')].find(x=>x.innerText&&x.innerText.trim().includes(t));if(!el||el.disabled)return false;el.click();return true;",text)
+ if not result:raise RuntimeError("找不到可点击元素: "+text)
+ return True
+def get_remaining(sb):
+ m=re.search(r"(\d+h\s*\d+m\s*left)",sb.get_text("body") or "");return m.group(1) if m else "未知"
+def get_renew_button(sb):
+ return sb.execute_script("const b=[...document.querySelectorAll('button')].find(x=>(x.innerText||'').includes('Continue & Renew'));if(!b)return null;return{disabled:b.disabled,text:b.innerText,visible:!!(b.offsetWidth||b.offsetHeight||b.getClientRects().length)};")
+def print_iframe_info(sb):
+ frames=sb.driver.find_elements("tag name","iframe");log("检测到 iframe 数量:",len(frames))
  for i,frame in enumerate(frames):
-  rect=sb.driver.execute_script("const r=arguments[0].getBoundingClientRect();return{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)};",frame);log(f"iframe[{i}] 坐标:",rect)
-  if rect["width"]>200 and rect["height"]>40:pos=[rect["x"]+30,rect["y"]+rect["height"]//2]
- log("盾坐标",pos)
- if pos:subprocess.run(["xdotool","mousemove",str(int(pos[0])),str(int(pos[1])),"click","1"]);sb.sleep(5)
- btn=sb.execute_script("return (()=>{var b2=[...document.querySelectorAll('button')].find(x=>x.innerText.includes('Continue & Renew'));return b2?{d:b2.disabled}:null;})();");log("点盾后按钮",btn)
- if not btn or btn["d"]: print("[!] cf验证未通过，停止"); sys.exit(1)
- log("回车点蓝色按钮续期")
- sb.execute_script("var b2=[...document.querySelectorAll('button')].find(x=>x.innerText.includes('Continue & Renew'));if(b2)b2.focus();")
- sb.press_keys("body","\n");sb.sleep(6)
- sb.open(f"https://ramnaymcloud.com/manage/{SID}");sb.sleep(3)
- r=remain(sb);log("续期后:",r)
- if not r.startswith("23h"):print("[!] 续期未成功");sys.exit(1)
- print("[+] 续期成功")
+  try:
+   rect=sb.driver.execute_script("const r=arguments[0].getBoundingClientRect();return{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)};",frame);log(f"iframe[{i}]:",rect)
+  except Exception as e:log(f"iframe[{i}] 读取失败:",repr(e))
+def main():
+ if not USERNAME or not PASSWORD:raise RuntimeError("USERNAME 或 PASSWORD 未配置")
+ with SB(uc=True,headless=False,agent="desktop",locale_code="zh-CN") as sb:
+  log("打开登录页面");sb.uc_open_with_reconnect(LOGIN_URL,4);sb.sleep(3)
+  log("输入账号");sb.type('input[name="username"]',USERNAME)
+  log("输入密码");sb.type('input[name="password"]',PASSWORD)
+  log("账号已读取",bool(USERNAME),"密码已读取",bool(PASSWORD));save_screenshot(sb)
+  log("点击登录");click_text(sb,"Access Console");sb.sleep(8)
+  url=check_browser(sb);log("登录后页面:",url)
+  if "/login" in url:raise RuntimeError("登录失败")
+  log("打开 Dashboard");sb.open(DASHBOARD_URL);sb.sleep(3)
+  log("进入项目管理");click_text(sb,"Manage project");sb.sleep(3)
+  manage_url=check_browser(sb);before=get_remaining(sb);log("续期前:",before)
+  log("点击续期");click_text(sb,"Renew Free for 24 hours");sb.sleep(3)
+  ad_url=check_browser(sb);log("广告页面:",ad_url)
+  if "blitz-ly.com" not in ad_url:raise RuntimeError("没有进入预期的广告页面")
+  for i in range(20,0,-1):
+   check_browser(sb);log("广告倒计时:",i);sb.sleep(1)
+  log("广告倒计时结束");click_text(sb,"Continue to Renew Hosting");sb.sleep(3)
+  log("等待 Cloudflare 验证状态");verified=False
+  for i in range(120):
+   check_browser(sb);btn=get_renew_button(sb);log(f"验证等待 {i}s:",btn)
+   if btn and btn["visible"] and not btn["disabled"]:verified=True;break
+   sb.sleep(1)
+  save_screenshot(sb);print_iframe_info(sb)
+  if not verified:
+   log("Cloudflare 验证尚未完成");log("按钮仍未解禁，停止续期");save_screenshot(sb);raise RuntimeError("Cloudflare 验证未通过或尚未完成")
+  log("验证状态已放行");click_text(sb,"Continue & Renew");log("已提交续期");sb.sleep(6);check_browser(sb)
+  sb.open(manage_url);sb.sleep(4);after=get_remaining(sb);log("续期后:",after)
+  if not re.match(r"23h|24h",after):save_screenshot(sb);raise RuntimeError("续期结果未确认，当前剩余时间: "+after)
+  log("续期成功");save_screenshot(sb)
+if __name__=="__main__":
+ try:main()
+ except Exception as e:print("\n[!] 程序执行失败:",repr(e),flush=True);traceback.print_exc();sys.exit(1)
