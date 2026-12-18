@@ -136,7 +136,7 @@ def manage_and_renew(sb):
 def main():
     # uc_mode=True enables undetected-chromedriver (bypasses CF detection)
     # headless=False is required for UC mode to work reliably with Cloudflare
-    with SB(uc=True, headless=False, maximize_window=True) as sb:
+    with SB(uc=True, headless=False) as sb:
         try:
             login(sb)
             manage_and_renew(sb)
