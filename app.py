@@ -354,8 +354,6 @@ def main():
             sb.sleep(3)
             before_mins = remaining_minutes(sb.get_page_source())
             before = extract_remaining(sb.get_page_source())
-            sb.open(renew_url)
-            sb.sleep(3)
             print(f"[*] 续期前: {before or '未知'}")
             if not should_renew(before_mins):
                 print(f"[*] 剩余还多于 {RENEW_WITHIN_HOURS:g} 小时, 本次跳过")
@@ -388,10 +386,9 @@ def main():
                 send_telegram_message(format_notification(status, extra))
                 return 1
 
-            # 3) 赞助等待页 (blitz-ly), 等倒计时走完
-            print("[*] 已进入赞助等待页, 等待 25 秒...")
-            sb.sleep(25)
-
+            # 3) 赞助等待页 (blitz-ly), 进度条静等在 solve_turnstile 里
+            print("[*] 已点 Renew Free for 24 hours, 进赞助页")
+            sb.sleep(3)
             close_extra_tabs(sb)
 
             # 4) 过 Turnstile
