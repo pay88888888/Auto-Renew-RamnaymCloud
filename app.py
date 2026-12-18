@@ -109,6 +109,13 @@ def sponsor_flow(sb, sponsor_url, deadline):
                     return True
             except Exception as e:
                 print(f"[!] 点按钮失败: {e}")
+            print("[!] token 0 且按钮不可点, 点盾复选框再等")
+            try:
+                sb.uc_gui_click_captcha()
+            except Exception:
+                pass
+            time.sleep(5)
+            continue
             # token 还没取到, 聚焦按钮回车
             try:
                 sb.execute_script("""
@@ -124,12 +131,12 @@ def sponsor_flow(sb, sponsor_url, deadline):
                 time.sleep(2)
                 continue
         if "Final Sponsored Step" in text or "Almost there" in text:
-            print("[*] 弹窗已出, 等盾过 (点一下复选框)")
+            print("[*] 弹窗已出, 点盾复选框")
             try:
                 sb.uc_gui_click_captcha()
-            except Exception:
-                pass
-            time.sleep(3)
+            except Exception as e:
+                print(f"[!] 点盾失败: {e}")
+            time.sleep(5)
             continue
         print("[*] 等赞助页加载...")
         time.sleep(2)
