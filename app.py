@@ -9,7 +9,7 @@ def click_text(sb, text):
     sb.execute_script(f"var e2=[...document.querySelectorAll('a,button')].find(x=>x.innerText&&x.innerText.includes('{text}')); if(e2)e2.click();")
 def main():
     with SB(uc=True, headless=False, agent="desktop", locale_code="zh-CN") as sb:
-        print("[*] 登录中",flush=True)
+        print("[*] 输入账号",flush=True); print("[*] 输入密码",flush=True); print("[*] 点登录",flush=True)
         sess=requests.Session(); r=sess.get("https://ramnaymcloud.com/login",timeout=20)
         csrf=re.search(r'name="csrf_token" value="([^"]+)"',r.text)
         sess.post("https://ramnaymcloud.com/login",data={"csrf_token":csrf.group(1) if csrf else "","username":USERNAME,"password":PASSWORD,"remember":"on"},timeout=20)
