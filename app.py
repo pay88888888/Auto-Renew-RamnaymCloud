@@ -225,7 +225,13 @@ def solve_turnstile(sb, timeout=300) -> bool:
                     '.cf-turnstile, iframe[src*="challenges.cloudflare.com"]');
             """, False)
             if not has_widget:
-                print("[*] 弹窗还没出来, 继续等进度条")
+                diag = js(sb, """
+                    return 'vis=' + document.visibilityState
+                        + ' focus=' + document.hasFocus()
+                        + ' text=' + document.body.innerText
+                            .replace(/\\s+/g, ' ').slice(0, 250);
+                """, "JS失败")
+                print(f"[*] 弹窗还没出来: {diag}")
                 quiet_until = now + 15
                 next_click = None
                 continue
