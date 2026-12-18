@@ -214,8 +214,24 @@ def solve_turnstile(sb, timeout=180) -> bool:
     print("[!] Turnstile 超时未通过")
     try:
         print(f"[*] 当前页面: {sb.get_current_url()} | {sb.get_title()}")
-    except Exception:
-        pass
+        diag = js(sb, """
+            var out = [];
+            var ifr = document.querySelectorAll('iframe');
+            out.push('iframes: ' + ifr.length);
+            for (var i = 0; i < ifr.length; i++) {
+                var r = ifr[i].getBoundingClientRect();
+                out.push('iframe w=' + Math.round(r.width) + ' h=' + Math.round(r.height)
+                         + ' src=' + (ifr[i].src || '').slice(0, 80));
+            }
+            out.push('token input: ' + !!document.querySelector('input[name="cf-turnstile-response"]'));
+            out.push('buttons: ' + Array.from(document.querySelectorAll('button'))
+                .map(b => b.innerText.trim() + (b.disabled ? '(disabled)' : '')).join(' / '));
+            out.push('body: ' + document.body.innerText.slice(0, 500).replace(/\n+/g, ' | '));
+            return out.join('\n');
+        """, "")
+        print("[diag] " + str(diag).replace("\n", "\n[diag] "))
+    except Exception as e:
+        print(f"[diag] 诊断失败: {e}")
     return False
 
 
