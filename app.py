@@ -170,8 +170,46 @@ def solve_sponsor(sb, timeout=300):
             continue
         # 弹窗阶段
         if "Final Sponsored Step" in text:
-            if "Verification ready" in text or turnstile_token(sb):
+            token = turnstile_token(sb)
+            if "Verification ready" in text or token:
                 print("[+] Turnstile 已通过, 回车提交 Continue & Renew Hosting")
+                if token:
+                    # 直接拿 token 提交完成链接, 不点按钮
+                    from urllib.parse import urlparse, parse_qs, unquote
+                    q = parse_qs(urlparse(sponsor_url).query)
+                    complete = unquote(q.get("url", [""])[0])
+                    if complete:
+                        print(f"[*] 直接提交完成链接 (token 长度 {len(token)})")
+                        js(sb, """
+                            var f = document.createElement('form');
+                            f.method = 'POST';
+                            f.action = arguments[0];
+                            var i = document.createElement('input');
+                            i.name = 'cf-turnstile-response';
+                            i.value = arguments[1];
+                            f.appendChild(i);
+                            document.body.appendChild(f);
+                            f.submit();
+                            return 'posted';
+                        """, "", complete, token) if False else None
+                        # execute_script 带参数
+                        try:
+                            sb.execute_script("""
+                                var f = document.createElement('form');
+                                f.method = 'POST';
+                                f.action = arguments[0];
+                                var i = document.createElement('input');
+                                i.name = 'cf-turnstile-response';
+                                i.value = arguments[1];
+                                f.appendChild(i);
+                                document.body.appendChild(f);
+                                f.submit();
+                            """, complete, token)
+                            time.sleep(5)
+                            close_extra_tabs(sb)
+                            return True
+                        except Exception as e:
+                            print(f"[!] 直接提交失败: {e}, 改回车")
                 done = js(sb, """
                     var btns = document.querySelectorAll('button');
                     for (var i = 0; i < btns.length; i++) {
