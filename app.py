@@ -1,69 +1,34 @@
-import json,os,re,sys,time,traceback
+import os,re,sys,subprocess
 from seleniumbase import SB
-USERNAME=os.getenv("USERNAME","").strip();PASSWORD=os.getenv("PASSWORD","")
-LOGIN_URL="https://ramnaymcloud.com/login";DASHBOARD_URL="https://ramnaymcloud.com/dashboard";SCREENSHOT="sponsor.png"
+U=os.getenv("USERNAME","");P=os.getenv("PASSWORD","");SID=os.getenv("SERVICE_ID") or "2958"
 def log(*a):print("[*]",*a,flush=True)
-def page_url(sb):
- try:return sb.get_current_url()
- except Exception as e:raise RuntimeError("无法通过 CDP 读取当前页面地址") from e
-def run_js(sb,expr):
- try:return sb.execute_script(expr)
- except Exception as e:raise RuntimeError("CDP 页面脚本执行失败: "+repr(e)) from e
-def click_text(sb,text,timeout=20,exact=False):
- log("准备定位按钮:",text);deadline=time.monotonic()+timeout;last_error=None
- while time.monotonic()<deadline:
-  try:
-   target=json.dumps(text,ensure_ascii=False)
-   script=f"(() => {{const target={target}.toLowerCase();const nodes=Array.from(document.querySelectorAll('button,a,[role=\"button\"],input[type=\"submit\"]'));const el=nodes.find(n=>{{const label=(n.innerText||n.textContent||n.value||'').trim().toLowerCase();const r=n.getBoundingClientRect();const s=getComputedStyle(n);return label.includes(target)&&!n.disabled&&r.width>0&&r.height>0&&s.display!=='none';}});if(!el)return false;el.scrollIntoView({{block:'center'}});el.click();return true;}})()"
-   if run_js(sb,script):log("按钮点击成功:",text);return True
-  except Exception as e:last_error=e
+def remain(sb):
+ m=re.search(r"(\d+h\s*\d+m\s*left)",sb.get_text("body") or "");return m.group(1) if m else "?"
+def click(sb,t):sb.execute_script(f"var e2=[...document.querySelectorAll('a,button')].find(x=>x.innerText&&x.innerText.includes('{t}'));if(e2)e2.click();")
+with SB(uc=True,headless=False,agent="desktop",locale_code="zh-CN") as sb:
+ sb.uc_open_with_reconnect("https://ramnaymcloud.com/login",4);sb.sleep(3)
+ log("输入账号");sb.type('input[name="username"]',U)
+ log("输入密码");sb.type('input[name="password"]',P)
+ log("账号已读取",bool(U),"密码已读取",bool(P));sb.save_screenshot("sponsor.png");log("点登录");click(sb,"Access Console");sb.sleep(8);log("登录后页面",sb.get_current_url());sb.save_screenshot("sponsor.png")
+ if "/login" in sb.get_current_url():print("[!] 登录失败");sys.exit(1)
+ sb.open("https://ramnaymcloud.com/dashboard");sb.sleep(3)
+ log("点 Manage project");click(sb,"Manage project");sb.sleep(3)
+ log("续期前:",remain(sb))
+ log("点 Renew Free for 24 hours");click(sb,"Renew Free for 24 hours");sb.sleep(3)
+ link=sb.get_current_url();log("当前页面链接",link)
+ for i in range(20,0,-1):log(f"页面20秒倒计时: {i}");sb.sleep(1)
+ log("倒计时结束，加载cf盾");click(sb,"Continue to Renew Hosting");sb.sleep(3)
+ for i in range(120):
+  btn=sb.execute_script("return (()=>{var b2=[...document.querySelectorAll('button')].find(x=>x.innerText.includes('Continue & Renew'));return b2?{d:b2.disabled}:null;})();")
+  log(f"盾等待 {i}s 按钮={btn}")
+  if btn and not btn["d"]:break
   sb.sleep(1)
- raise RuntimeError(f"无法定位或点击按钮: {text}; 最后错误: {last_error!r}")
-def fill_input(sb,sel,val,label):
- try:sb.click(sel);sb.clear(sel);sb.type(sel,val)
- except Exception as e:raise RuntimeError(f"{label}输入失败，选择器 {sel}: {e!r}") from e
-def get_body_text(sb):
- try:return sb.get_text("body") or ""
- except Exception:return run_js(sb,"document.body ? document.body.innerText : ''") or ""
-def get_remaining(sb):
- m=re.search(r"(\d+\s*h\s*\d+\s*m\s*left)",get_body_text(sb),re.I);return re.sub(r"\s+"," ",m.group(1)) if m else "未知"
-def get_renew_button(sb):
- return run_js(sb,"(() => {const b=Array.from(document.querySelectorAll(\"button,[role='button']\")).find(n=>(n.innerText||'').includes('Continue & Renew'));if(!b)return null;const r=b.getBoundingClientRect();const s=getComputedStyle(b);return{text:(b.innerText||'').trim(),disabled:!!b.disabled||b.getAttribute('aria-disabled')==='true',visible:r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'};})()")
-def print_iframe_info(sb):
- frames=run_js(sb,"(() => Array.from(document.querySelectorAll('iframe')).map((f,i)=>{const r=f.getBoundingClientRect();return{index:i,title:f.title||'',src:f.src||'',x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)};}))()")
- log("检测到 iframe 数量:",len(frames or []))
- for f in frames or []:log("iframe:",f)
-def save_screenshot(sb,name=SCREENSHOT):
- try:sb.save_screenshot(name);log("截图已保存:",name)
- except Exception as e:log("截图保存失败:",repr(e))
-def main():
- if not USERNAME or not PASSWORD:raise RuntimeError("GitHub Secrets 未配置 USERNAME 或 PASSWORD")
- log("启动浏览器并打开登录页面")
- with SB(uc=True,headless=False,agent="desktop",locale_code="zh-CN") as sb:
-  sb.uc_open_with_reconnect(LOGIN_URL,4);sb.sleep(3);log("登录页:",page_url(sb));log("填写账号密码")
-  fill_input(sb,'input[name="username"]',USERNAME,"账号");fill_input(sb,'input[name="password"]',PASSWORD,"密码");save_screenshot(sb)
-  click_text(sb,"Access Console",timeout=20);sb.sleep(6);cur=page_url(sb);log("登录后页面:",cur)
-  if "/login" in cur.lower():raise RuntimeError("登录后仍停留在登录页面")
-  log("打开 Dashboard");sb.open(DASHBOARD_URL);sb.sleep(4);cur=page_url(sb);log("Dashboard 页面:",cur)
-  if "/login" in cur.lower():raise RuntimeError("访问 Dashboard 被重定向到登录页")
-  log("进入项目管理");click_text(sb,"Manage project",timeout=25);sb.sleep(4);manage_url=page_url(sb);log("项目管理页面:",manage_url)
-  before=get_remaining(sb);log("续期前剩余时间:",before)
-  log("点击 24 小时续期入口");click_text(sb,"Renew Free for 24 hours",timeout=25);sb.sleep(4);ad_url=page_url(sb);log("续期广告页面:",ad_url)
-  if "blitz-ly.com" not in ad_url.lower():save_screenshot(sb);raise RuntimeError("没有进入预期的 Blitz-ly 页面，当前地址: "+ad_url)
-  log("等待广告倒计时")
-  for r in range(20,0,-1):log("倒计时:",r);sb.sleep(1)
-  log("点击继续续期");click_text(sb,"Continue to Renew Hosting",timeout=25);sb.sleep(3)
-  log("等待页面自身的 Cloudflare 验证状态");verified=False
-  for sec in range(120):
-   cur=page_url(sb);btn=get_renew_button(sb);log(f"验证等待 {sec+1}/120 秒:","页面",cur,"按钮",btn)
-   if btn and btn.get("visible") and not btn.get("disabled"):verified=True;break
-   sb.sleep(1)
-  save_screenshot(sb);print_iframe_info(sb)
-  if not verified:raise RuntimeError("验证未通过：Continue & Renew 按钮等待 120 秒后仍不可点击。")
-  log("按钮已由页面放行，提交续期");click_text(sb,"Continue & Renew",timeout=10);sb.sleep(7);log("提交后的页面:",page_url(sb))
-  log("返回项目管理页核对结果");sb.open(manage_url);sb.sleep(5);after=get_remaining(sb);log("续期前:",before);log("续期后:",after)
-  if not re.search(r"^(23|24)\s*h",after,re.I):save_screenshot(sb);raise RuntimeError("续期结果未确认，页面剩余时间为: "+after)
-  log("续期成功，页面确认剩余时间:",after);save_screenshot(sb)
-if __name__=="__main__":
- try:main()
- except Exception as e:print("\n[!] 程序执行失败:",repr(e),flush=True);traceback.print_exc();sys.exit(1)
+ sb.save_screenshot("sponsor.png")
+ if not btn or btn["d"]:print("[!] cf验证未通过，停止");sys.exit(1)
+ log("回车点蓝色按钮续期")
+ sb.execute_script("var b2=[...document.querySelectorAll('button')].find(x=>x.innerText.includes('Continue & Renew'));if(b2)b2.focus();")
+ sb.press_keys("body","\n");sb.sleep(6)
+ sb.open(f"https://ramnaymcloud.com/manage/{SID}");sb.sleep(3)
+ r=remain(sb);log("续期后:",r)
+ if not r.startswith("23h"):print("[!] 续期未成功");sys.exit(1)
+ print("[+] 续期成功")
