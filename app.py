@@ -217,7 +217,7 @@ def solve_turnstile(sb, timeout=180) -> bool:
                         + ' ' + Math.round(r.width) + 'x' + Math.round(r.height)
                         + ' disp=' + st.display + ' vis=' + st.visibility);
                 });
-                return out.join(' | ').slice(0, 600);
+                return 'vis=' + document.visibilityState + ' focus=' + document.hasFocus() + ' text=' + document.body.innerText.replace(/\s+/g,' ').slice(0,150) + ' || ' + out.join(' | ').slice(0, 300);
             """, "JS失败")
             print(f"[*] 诊断元素: {diag}")
             # 有些情况下弹窗要手动点 Continue 才出来
@@ -244,6 +244,14 @@ def solve_turnstile(sb, timeout=180) -> bool:
                 });
                 return n;
             """, 0)
+            try:
+                subprocess.run(["xdotool", "mousemove", str(400 + clicks * 37 % 500),
+                                str(300 + clicks * 53 % 400)], timeout=3)
+            except Exception:
+                pass
+            js(sb, "window.focus(); window.scrollTo(0, 200);"
+                   " document.dispatchEvent(new Event('visibilitychange'));"
+                   " return '';", "")
             print(f"[*] 第 {clicks} 次点击 Turnstile (删广告层 {removed} 个)")
             click_turnstile(sb)
             close_extra_tabs(sb)
