@@ -167,71 +167,47 @@ def click_turnstile(sb) -> bool:
         return False
 
 
-def solve_turnstile(sb, timeout=150) -> bool:
-    """赞助页流程: 倒计时结束后点 Continue, 弹窗里点 Turnstile 复选框。
-    注意弹窗里的按钮叫 Continue & Renew Hosting, 验证没过之前不能点它。"""
+def solve_turnstile(sb, timeout=180) -> bool:
+    """赞助页流程 (手动实测):
+    倒计时 20 秒后弹窗自动出现, Turnstile 自动验证通过 (不用点复选框),
+    然后提交 Continue & Renew Hosting。鼠标点会被透明广告层截走,
+    所以用 JS 直接提交表单。广告脚本可能把整页跳走, 跳走了就重开赞助页。"""
+    sponsor_url = sb.get_current_url()
     start = time.time()
-    clicked_continue = False
-    attempts = 0
     while time.time() - start < timeout:
-        if turnstile_token(sb):
-            print("[+] Turnstile 已通过")
-            return True
-        coords = js(sb, TS_COORDS_JS, None)
-        if coords:
-            if attempts >= 3:
-                break
-            attempts += 1
-            print(f"[*] 发现 Turnstile {coords}, 第 {attempts} 次点击复选框...")
-            click_turnstile(sb)
-            for _ in range(10):
-                time.sleep(3)
-                close_extra_tabs(sb)
-                if turnstile_token(sb):
-                    print("[+] Turnstile 已通过")
-                    return True
-            print("[*] 点了没过")
+        # 被广告整页跳走就重开赞助页
+        if "blitz-ly.com" not in sb.get_current_url():
+            print(f"[*] 被广告跳走 ({sb.get_current_url()}), 重开赞助页")
+            sb.open(sponsor_url)
+            time.sleep(3)
             continue
-        if not clicked_continue:
-            for sel in ('button:contains("Continue")', 'a:contains("Continue")'):
-                try:
-                    if sb.is_element_visible(sel):
-                        text = sb.get_text(sel).strip()
-                        if "Locked" in text:
-                            print("[*] Continue 还锁定中, 等倒计时...")
-                            break
-                        if "Renew" in text:
-                            # 已经是弹窗了, 等 Turnstile 渲染出来
-                            clicked_continue = True
-                            break
-                        print(f"[*] 点击 {text!r}")
-                        sb.click(sel, timeout=5)
-                        clicked_continue = True
-                        time.sleep(3)
-                        close_extra_tabs(sb)
-                        break
-                except Exception:
-                    continue
+        if turnstile_token(sb):
+            print("[+] Turnstile 已自动通过, 提交续期")
+            submitted = js(sb, """
+                var btns = document.querySelectorAll('button');
+                for (var i = 0; i < btns.length; i++) {
+                    if (btns[i].innerText.indexOf('Continue & Renew') >= 0
+                        && !btns[i].disabled) {
+                        btns[i].click();
+                        return 'clicked';
+                    }
+                }
+                var f = document.querySelector(
+                    'form:has(input[name="cf-turnstile-response"])');
+                if (f) { f.submit(); return 'form-submit'; }
+                return '';
+            """, "")
+            print(f"[*] 提交方式: {submitted or '未找到可提交按钮'}")
+            if submitted:
+                time.sleep(5)
+                close_extra_tabs(sb)
+                return True
         time.sleep(3)
     print("[!] Turnstile 超时未通过")
     try:
         print(f"[*] 当前页面: {sb.get_current_url()} | {sb.get_title()}")
-        diag = js(sb, """
-            var out = [];
-            var ifr = document.querySelectorAll('iframe');
-            out.push('iframes: ' + ifr.length);
-            for (var i = 0; i < ifr.length; i++) {
-                var r = ifr[i].getBoundingClientRect();
-                out.push('iframe w=' + Math.round(r.width) + ' h=' + Math.round(r.height)
-                         + ' src=' + (ifr[i].src || '').slice(0, 80));
-            }
-            out.push('token input: ' + !!document.querySelector('input[name="cf-turnstile-response"]'));
-            out.push('body: ' + document.body.innerText.slice(0, 400).replace(/\n+/g, ' | '));
-            return out.join('\n');
-        """, "")
-        print("[diag] " + str(diag).replace("\n", "\n[diag] "))
-    except Exception as e:
-        print(f"[diag] 诊断失败: {e}")
+    except Exception:
+        pass
     return False
 
 
@@ -373,7 +349,7 @@ def main():
                 send_telegram_message(format_notification(status, extra))
                 return 1
 
-            # 5) 点 Continue & Renew (点不到就直接报失败, 不能假装成功)
+            # 5) 如果还没跳回管理页, 再点一次 Continue & Renew
             continued = False
             for sel in (
                 'button:contains("Continue & Renew")',
@@ -386,7 +362,7 @@ def main():
                     break
                 except Exception:
                     continue
-            if not continued:
+            if not continued and "ramnaymcloud.com" not in sb.get_current_url():
                 status, extra = "❌ 没点到 Continue 按钮", before
                 send_telegram_message(format_notification(status, extra))
                 return 1
