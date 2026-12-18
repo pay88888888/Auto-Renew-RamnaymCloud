@@ -24,7 +24,7 @@ def main():
         if time.time() - start_time > TOTAL_TIMEOUT:
             raise TimeoutError(f"Total script execution exceeded {TOTAL_TIMEOUT} seconds.")
 
-    with SB(uc=True, headless=False, user_agent="desktop") as sb:
+    with SB(uc=True, headless=False, agent="desktop") as sb:
         try:
             # 1. Login
             logger.info("Opening login page...")
