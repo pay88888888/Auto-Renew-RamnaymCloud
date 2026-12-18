@@ -10,13 +10,13 @@ def check_browser(sb):
  try:return sb.driver.current_url
  except Exception as e:raise RuntimeError("ChromeDriver 浏览器会话已断开") from e
 def click_text(sb,text):
- result=sb.execute_script("const t=arguments[0];const el=[...document.querySelectorAll('button,a')].find(x=>x.innerText&&x.innerText.trim().includes(t));if(!el||el.disabled)return false;el.click();return true;",text)
+ result=sb.execute_script("return (()=>{const t=arguments[0];const el=[...document.querySelectorAll('button,a')].find(x=>x.innerText&&x.innerText.trim().includes(t));if(!el||el.disabled)return false;el.click();return true;})();",text)
  if not result:raise RuntimeError("找不到可点击元素: "+text)
  return True
 def get_remaining(sb):
  m=re.search(r"(\d+h\s*\d+m\s*left)",sb.get_text("body") or "");return m.group(1) if m else "未知"
 def get_renew_button(sb):
- return sb.execute_script("const b=[...document.querySelectorAll('button')].find(x=>(x.innerText||'').includes('Continue & Renew'));if(!b)return null;return{disabled:b.disabled,text:b.innerText,visible:!!(b.offsetWidth||b.offsetHeight||b.getClientRects().length)};")
+ return sb.execute_script("return (()=>{const b=[...document.querySelectorAll('button')].find(x=>(x.innerText||'').includes('Continue & Renew'));if(!b)return null;return{disabled:b.disabled,text:b.innerText,visible:!!(b.offsetWidth||b.offsetHeight||b.getClientRects().length)};})();")
 def print_iframe_info(sb):
  frames=sb.driver.find_elements("tag name","iframe");log("检测到 iframe 数量:",len(frames))
  for i,frame in enumerate(frames):
