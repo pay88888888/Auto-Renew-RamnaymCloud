@@ -9,7 +9,8 @@ with SB(uc=True,headless=False,agent="desktop",locale_code="zh-CN") as sb:
  sb.uc_open_with_reconnect("https://ramnaymcloud.com/login",4);sb.sleep(3)
  log("输入账号");sb.type('input[name="username"]',U)
  log("输入密码");sb.type('input[name="password"]',P)
- log("点登录");click(sb,"Login");sb.sleep(5);log("登录后页面",sb.get_current_url())
+ log("账号已读取",bool(U),"密码已读取",bool(P));sb.save_screenshot("sponsor.png");log("点登录");click(sb,"Login");sb.sleep(8);log("登录后页面",sb.get_current_url());sb.save_screenshot("sponsor.png");
+ if "/login" in sb.get_current_url(): print("[!] 登录失败", (sb.get_text("body") or "")[:500]); sys.exit(1)
  sb.open("https://ramnaymcloud.com/dashboard");sb.sleep(3)
  log("点 Manage project");click(sb,"Manage project");sb.sleep(3)
  log("续期前:",remain(sb))
