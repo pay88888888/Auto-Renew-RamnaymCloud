@@ -93,6 +93,22 @@ def sponsor_flow(sb, sponsor_url, deadline):
                 """, complete, tok)
                 time.sleep(5)
                 return True
+            # 按钮可点就直接点按钮
+            try:
+                clicked = sb.execute_script("""
+                    (() => {
+                      var b=[...document.querySelectorAll('button')]
+                        .find(x=>x.textContent.includes('Continue & Renew'));
+                      if(b && !b.disabled){b.click(); return 1;}
+                      return 0;
+                    })()
+                """)
+                if clicked:
+                    print("[*] 按钮可点, 直接点击 Continue & Renew Hosting")
+                    time.sleep(5)
+                    return True
+            except Exception as e:
+                print(f"[!] 点按钮失败: {e}")
             # token 还没取到, 聚焦按钮回车
             try:
                 sb.execute_script("""
