@@ -226,11 +226,8 @@ def solve_turnstile(sb, timeout=300) -> bool:
                 body_text = ""
             has_widget = "Final Sponsored Step" in body_text
             if not has_widget:
-                try:
-                    diag = sb.get_text("body")[:250].replace("\n", " ")
-                except Exception as e:
-                    diag = f"读页面失败 {e}"
-                print(f"[*] 页面20秒倒计时: {diag}")
+                m = re.search(r"(\d+)\s*s\b", body_text)
+                print(f"[*] 页面20秒倒计时: {m.group(1) if m else '?'}")
                 quiet_until = now + 15
                 next_click = None
                 continue
