@@ -8,12 +8,12 @@ import os, re, sys, time, subprocess
 from urllib.parse import urlparse, parse_qs, unquote
 from seleniumbase import SB
 
-USERNAME = os.environ.get("USERNAME", "")
-PASSWORD = os.environ.get("PASSWORD", "")
-SERVICE_ID = os.environ.get("SERVICE_ID", "2958")
+USERNAME = os.environ.get("USERNAME") or os.environ.get("RAMNAYM_EMAIL", "")
+PASSWORD = os.environ.get("PASSWORD") or os.environ.get("RAMNAYM_PASSWORD", "")
+SERVICE_ID = os.environ.get("SERVICE_ID") or os.environ.get("SERVER_ID") or "2958"
 FORCE = os.environ.get("FORCE_RENEW", "").lower() == "true"
-RENEW_WITHIN = float(os.environ.get("RENEW_WITHIN_HOURS", "7"))
-PROXY = os.environ.get("PROXY", "")
+RENEW_WITHIN = float(os.environ.get("RENEW_WITHIN_HOURS") or "7")
+PROXY = os.environ.get("PROXY") or os.environ.get("PROXY_URL", "")
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 MANAGE = f"https://ramnaymcloud.com/manage/{SERVICE_ID}"
