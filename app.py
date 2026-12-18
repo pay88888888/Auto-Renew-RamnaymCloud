@@ -228,8 +228,7 @@ def solve_turnstile(sb, timeout=300) -> bool:
                 diag = js(sb, """
                     return 'vis=' + document.visibilityState
                         + ' focus=' + document.hasFocus()
-                        + ' text=' + document.body.innerText
-                            .replace(/\\s+/g, ' ').slice(0, 250);
+                        + ' text=' + document.body.innerText.slice(0, 250);
                 """, "JS失败")
                 print(f"[*] 弹窗还没出来: {diag}")
                 quiet_until = now + 15
