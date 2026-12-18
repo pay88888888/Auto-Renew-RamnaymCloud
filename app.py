@@ -187,6 +187,22 @@ def solve_turnstile(sb, timeout=180) -> bool:
         if not clicked_checkbox and time.time() - start > 40:
             coords = js(sb, TS_COORDS_JS, None)
             print(f"[*] 自动验证没过, 点一次复选框 coords={coords}")
+            # 先把盖在验证框上的透明广告层删掉, 不然点击会被广告截走
+            removed = js(sb, """
+                var n = 0;
+                document.querySelectorAll('body *').forEach(function(el) {
+                    var st = getComputedStyle(el);
+                    var r = el.getBoundingClientRect();
+                    if ((st.position === 'fixed' || st.position === 'absolute')
+                        && r.width >= innerWidth * 0.9 && r.height >= innerHeight * 0.9
+                        && !el.querySelector('input[name="cf-turnstile-response"]')
+                        && el.innerText.trim().length < 50) {
+                        el.remove(); n++;
+                    }
+                });
+                return n;
+            """, 0)
+            print(f"[*] 删除广告覆盖层 {removed} 个")
             click_turnstile(sb)
             clicked_checkbox = True
         if turnstile_token(sb):
