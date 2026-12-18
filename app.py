@@ -122,12 +122,12 @@ def main():
         # 先点 Manage project 进管理页
         try:
             sb.execute_script("""
-                return (() => {
+                (() => {
                   var els=[...document.querySelectorAll('a,button')];
                   var el=els.find(x=>x.textContent.includes('Manage project'));
                   if(el){el.click(); return 1;}
                   return 0;
-                })();
+                })()
             """)
             time.sleep(3)
         except Exception:
@@ -140,12 +140,12 @@ def main():
         if before is not None and before > RENEW_WITHIN and not FORCE:
             print("[*] 还没到续期时间, 跳过"); return 0
         clicked = sb.execute_script("""
-            return (() => {
+            (() => {
               var els=[...document.querySelectorAll('a,button')];
               var el=els.find(x=>x.textContent.includes('Renew Free'));
               if(el){el.click(); return el.textContent.trim();}
               return '';
-            })();
+            })()
         """)
         print(f"[*] 点续期按钮: {clicked}")
         if not clicked:
