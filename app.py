@@ -89,36 +89,22 @@ def close_extra_tabs(sb):
 
 
 TS_COORDS_JS = """
-function findWidget(root) {
-    var els = root.querySelectorAll(
-        'iframe[src*="challenges.cloudflare.com"], .cf-turnstile, [id*="cf-chl"]');
-    for (var i = 0; i < els.length; i++) {
-        var r = els[i].getBoundingClientRect();
-        if (r.width > 50 && r.height > 20) return els[i];
+var els = document.querySelectorAll('iframe');
+for (var i = 0; i < els.length; i++) {
+    var src = els[i].src || '';
+    var r = els[i].getBoundingClientRect();
+    if (src.indexOf('challenges.cloudflare.com') >= 0 && r.width > 50) {
+        return {cx: Math.round(r.x + 30), cy: Math.round(r.y + r.height / 2)};
     }
-    var all = root.querySelectorAll('*');
-    for (var j = 0; j < all.length; j++) {
-        if (all[j].shadowRoot) {
-            var f = findWidget(all[j].shadowRoot);
-            if (f) return f;
-        }
-    }
-    return null;
 }
-function boxFromTokenInput() {
-    var el = document.querySelector('input[name="cf-turnstile-response"]');
-    var cur = el ? el.parentElement : null;
-    for (var k = 0; k < 6 && cur; k++) {
-        var r = cur.getBoundingClientRect();
-        if (r.width > 100 && r.width < 600 && r.height > 30 && r.height < 140) return cur;
-        cur = cur.parentElement;
+var box = document.querySelector('.cf-turnstile');
+if (box) {
+    var br = box.getBoundingClientRect();
+    if (br.width > 50) {
+        return {cx: Math.round(br.x + 30), cy: Math.round(br.y + br.height / 2)};
     }
-    return null;
 }
-var hit = findWidget(document) || boxFromTokenInput();
-if (!hit) return null;
-var hr = hit.getBoundingClientRect();
-return {cx: Math.round(hr.x + 30), cy: Math.round(hr.y + hr.height / 2)};
+return null;
 """
 
 
