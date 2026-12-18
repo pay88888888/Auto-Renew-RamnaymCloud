@@ -152,12 +152,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-
-### Key Fixes & Compliance Notes:
-1.  **No `uc_gui_click_xpath`**: Replaced entirely with **`sb.uc_click(selector)`** (supports CSS and XPath strings natively in SeleniumBase >= 4.0).
-2.  **Cloudflare Handling**: Uses `sb.uc_open_with_reconnect()` for initial navigation and `sb.uc_click('input[type="checkbox"]')` for Turnstile checkboxes. This is the standard SB UC pattern.
-3.  **Window/Tab Handling**: Explicitly checks `sb.driver.window_handles` and switches to the new tab (index 1) after the "Renew" click triggers the ad/countdown page.
-4.  **Selectors**: Used flexible `contains()` pseudo-selectors (SeleniumBase supports `:contains("text")` natively) so you don't need brittle XPaths. **Update the `LOGIN_URL`, `DASHBOARD_URL`, and specific selectors (`time_selector`, `renew_selector`, `final_renew_selector`) to match the exact DOM of your target site.**
-5.  **Countdown Logging**: Implements the requested 20s countdown log loop.
-6.  **Headless=False**: Mandatory for `uc=True` to solve Cloudflare challenges.
