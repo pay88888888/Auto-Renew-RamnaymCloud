@@ -25,7 +25,7 @@ def main():
         click_text(sb, "Continue to Renew Hosting"); sb.sleep(3)
         for i in range(90):
             t=sb.get_text("body") or ""
-            btn=sb.execute_script("var b2=[...document.querySelectorAll('button')].find(x=>x.innerText.includes('Continue & Renew')); return b2?{d:b.disabled}:null;")
+            btn=sb.execute_script("return (()=>{var b2=[...document.querySelectorAll('button')].find(x=>x.innerText.includes('Continue & Renew')); return b2?{d:b2.disabled}:null;})();")
             print(f"[*] 盾等待 {i}s 按钮={btn}", flush=True)
             if btn and not btn["d"]: break
             sb.sleep(1)
