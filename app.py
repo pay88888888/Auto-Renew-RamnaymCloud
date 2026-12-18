@@ -17,7 +17,7 @@ RENEW_WITHIN = float(os.environ.get("RENEW_WITHIN_HOURS") or "7")
 PROXY = os.environ.get("PROXY") or os.environ.get("PROXY_URL", "")
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
-TOTAL_LIMIT = 420
+TOTAL_LIMIT = 360  # 硬上限6分钟, 不再挂1小时
 
 def remaining(text):
     m = re.search(r"(\d+)h\s*(\d+)m\s*left", text or "")
@@ -56,8 +56,49 @@ def close_extra(sb):
     except Exception:
         pass
 
+
+def diagnostics(sb):
+    """一次打全: 所有iframe/盾容器/按钮的坐标和可见性, 分清是找不到坐标还是盾没渲染"""
+    try:
+        info = sb.execute_script(
+            "(() => { const r=e=>{if(!e)return null;const b=e.getBoundingClientRect();"
+            "return {x:Math.round(b.left),y:Math.round(b.top),w:Math.round(b.width),"
+            "h:Math.round(b.height),vis:!!(b.width&&b.height)&&getComputedStyle(e).visibility!=='hidden'};};"
+            "return {win:[innerWidth,innerHeight],dpr:devicePixelRatio,scroll:[scrollX,scrollY],"
+            "iframes:[...document.querySelectorAll('iframe')].map(f=>({src:(f.src||'').slice(0,90),"
+            "title:f.title||'',rect:r(f)})),"
+            "turnstile:r(document.querySelector('.cf-turnstile,[data-sitekey]')),"
+            "tokenInput:!!document.querySelector('input[name=\"cf-turnstile-response\"]'),"
+            "btn:(()=>{const b=[...document.querySelectorAll('button')]"
+            ".find(x=>x.textContent.includes('Continue & Renew'));"
+            "return b?{disabled:b.disabled,rect:r(b)}:null;})()}; })()")
+        print(f"[*] 诊断: {info}")
+        return info or {}
+    except Exception as e:
+        print(f"[!] 诊断失败: {e}")
+        return {}
+
+def shield_coords(sb):
+    """多路找盾坐标: iframe(src/title) -> .cf-turnstile容器 -> data-sitekey元素"""
+    try:
+        return sb.execute_script(
+            "(() => { const cand=[...document.querySelectorAll('iframe')]"
+            ".find(x=>(x.src||'').includes('cloudflare')||(x.src||'').includes('turnstile')"
+            "||(x.title||'').toLowerCase().includes('cloudflare'))"
+            "||document.querySelector('.cf-turnstile,[data-sitekey]');"
+            "if(!cand) return '';"
+            "cand.scrollIntoView({block:'center'});"
+            "const b=cand.getBoundingClientRect();"
+            "if(!b.width||!b.height) return '';"
+            "return Math.round(b.left+30)+','+Math.round(b.top+b.height/2)"
+            "+','+cand.tagName+','+Math.round(b.width)+'x'+Math.round(b.height); })()") or ""
+    except Exception as e:
+        print(f"[!] 取坐标失败: {e}")
+        return ""
+
 def sponsor(sb, sponsor_url, deadline):
     sb.open(sponsor_url); time.sleep(3)
+    diag_done=False; modal_since=None; reopens=0; warned=False
     while time.time() < deadline:
         close_extra(sb)
         if "blitz-ly.com" not in sb.get_current_url():
@@ -79,6 +120,9 @@ def sponsor(sb, sponsor_url, deadline):
                     " return b ? 'disabled' : 'none'; })()")
             except Exception:
                 pass
+            if clicked != "enabled" and not warned:
+                print("[!] 页面文字有 Verification ready 但按钮disabled/token待查, 按盾未过处理(文字可能是隐藏模板)")
+                warned=True
             print(f"[*] Verification ready, 按钮状态: {clicked}")
             if clicked == "enabled":
                 subprocess.run(["xdotool", "key", "Return"], timeout=5)
@@ -101,22 +145,29 @@ def sponsor(sb, sponsor_url, deadline):
                         " f.submit(); })()")
                     time.sleep(5); return True
             print("[*] 盾还没打勾, 获取坐标点复选框")
+            if modal_since is None: modal_since=time.time()
+            if not diag_done:
+                diagnostics(sb); diag_done=True
+                try:
+                    sb.save_screenshot("sponsor.png")
+                    print("[*] 已存截图 sponsor.png(需workflow加upload-artifact才能下载看)")
+                except Exception as e:
+                    print(f"[!] 截图失败: {e}")
+            coords = shield_coords(sb)
+            print(f"[*] 盾坐标: {coords or '空(iframe和.cf-turnstile都没找到/不可见)'}")
             try:
-                coords = sb.execute_script(
-                    "(() => { var f=[...document.querySelectorAll('iframe')]"
-                    ".find(x=>x.src.includes('challenges.cloudflare.com'));"
-                    " if(!f) return '';"
-                    " var r=f.getBoundingClientRect();"
-                    " return Math.round(r.left+30)+','+Math.round(r.top+r.height/2); })()")
-                print(f"[*] 盾坐标: {coords}")
                 if coords:
-                    x, y = coords.split(",")
-                    subprocess.run(["xdotool", "mousemove", x, y, "click", "1"],
-                                   timeout=5)
+                    x, y = coords.split(",")[:2]
+                    subprocess.run(["xdotool", "mousemove", x, y, "click", "1"], timeout=5)
                 else:
                     sb.uc_gui_click_captcha()
             except Exception as e:
                 print(f"[!] 点盾失败: {e}")
+            # 90秒还没token就重开赞助页(最多2次), 不原地空转7分钟
+            if time.time()-modal_since > 90 and reopens < 2:
+                reopens+=1; modal_since=None; diag_done=False; warned=False
+                print(f"[!] 盾90秒无进展, 重开赞助页第{reopens}次")
+                sb.open(sponsor_url); time.sleep(3); continue
             time.sleep(5); continue
         if "Almost there" in text or "Final Sponsored Step" in text:
             print("[*] 弹窗已出, 等盾打勾")
