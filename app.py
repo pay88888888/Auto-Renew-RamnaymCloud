@@ -210,9 +210,10 @@ def solve_turnstile(sb, timeout=300) -> bool:
                 bt = sb.get_text("body")
                 m = re.search(r"wait\s*(\d+)|(\d+)\s*s\b", bt, re.I)
                 print("[*] 页面20秒倒计时: "
-                      + ((m.group(1) or m.group(2)) if m else "?"))
-            except Exception:
-                pass
+                      + ((m.group(1) or m.group(2)) if m else "?")
+                      + " | " + bt[:200].replace("\n", " "))
+            except Exception as e:
+                print(f"[*] 页面20秒倒计时: 读失败 {e}")
             time.sleep(2)
             continue
         if next_click is None:
