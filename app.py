@@ -104,7 +104,7 @@ def find_text_element(sb, text):
                 for (const host of all) {
                     if (host.shadowRoot) {
                         const hr = host.getBoundingClientRect();
-                        scanRoot(host.shadowRoot, offsetX + hr.x, offsetY + hr.y, depth + 1);
+                        scanRoot(host.shadowRoot, offsetX, offsetY, depth + 1);
                     }
                     if (host.tagName === 'IFRAME') {
                         try {
