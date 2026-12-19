@@ -716,12 +716,25 @@ def main():
     log("启动 RamnaymCloud 自动续期")
     log("服务 ID:", SERVICE_ID)
 
-    with SB(
-        uc=True,
-        headless=False,
-        agent="desktop",
-        locale_code="zh-CN", chromium_arg="--no-sandbox,--disable-dev-shm-usage,--disable-gpu"
-    ) as sb:
+    # 代理配置：与 eooce/Auto-Renew-Bothosting 一致，使用 sing-box 本地 HTTP 入站
+    is_proxy = os.getenv("IS_PROXY", "false").lower() == "true"
+    proxy_server = (os.getenv("PROXY_SERVER") or "http://127.0.0.1:1080").strip()
+
+    sb_options = {
+        "uc": True,
+        "headless": False,
+        "agent": "desktop",
+        "locale_code": "zh-CN",
+        "chromium_arg": "--no-sandbox,--disable-dev-shm-usage,--disable-gpu"
+    }
+
+    if is_proxy:
+        log("启用代理访问:", proxy_server)
+        sb_options["proxy"] = proxy_server
+    else:
+        log("NODE_LINK 未配置，使用直连")
+
+    with SB(**sb_options) as sb:
 
         # 1. 登录
         login(sb)
