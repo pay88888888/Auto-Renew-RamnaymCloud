@@ -66,7 +66,7 @@ def remain(sb):
 
 def find_text_element(sb, text):
     return sb.execute_script("""
-        return (function(){
+        (function(){
         const target = %s;
         const elements = [...document.querySelectorAll('a,button,input[type=button],input[type=submit]')];
         const matches = elements.filter(e => (e.innerText || e.value || '').trim().includes(target));
