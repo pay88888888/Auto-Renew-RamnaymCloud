@@ -566,13 +566,20 @@ def click_normal_button_by_system_mouse(sb, text):
 # ============================================================
 
 def wait_page(sb, seconds=WAIT_PAGE_SECONDS):
-    main = sb.driver.current_window_handle
+    try:
+        main = sb.driver.current_window_handle
+    except Exception:
+        main = None
     for i in range(seconds, 0, -1):
         log(f"页面等待倒计时: {i}s")
-        for h in sb.driver.window_handles:
-            if h != main:
-                sb.driver.switch_to.window(h); sb.driver.close(); log("关闭广告窗口")
-        sb.driver.switch_to.window(main)
+        try:
+            for h in sb.driver.window_handles:
+                if main and h != main:
+                    sb.driver.switch_to.window(h); sb.driver.close(); log("关闭广告窗口")
+            if main:
+                sb.driver.switch_to.window(main)
+        except Exception as ex:
+            log("窗口处理异常:", str(ex))
         sb.sleep(1)
 
 
