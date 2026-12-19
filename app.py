@@ -66,30 +66,13 @@ def remain(sb):
 
 def find_text_element(sb, text):
     try:
-        # 只检查真正可交互的控件，避免 XPath 优先返回包含整页文字的 html/body。
-        selector = "a,button,input[type='button'],input[type='submit'],[role='button']"
-        elements = sb.driver.find_elements("css selector", selector)
-        for e in elements:
+        els = sb.driver.find_elements("xpath", f"//*[contains(normalize-space(.), {text!r})]")
+        for e in els:
             try:
-                label = (e.text or e.get_attribute("value") or e.get_attribute("aria-label") or e.get_attribute("title") or "").strip()
-                if text not in label:
-                    continue
-                info = sb.driver.execute_script("""
-                    const e = arguments[0];
-                    const r = e.getBoundingClientRect();
-                    const s = window.getComputedStyle(e);
-                    return {
-                        tag: e.tagName,
-                        text: (e.innerText || e.value || e.getAttribute('aria-label') || e.getAttribute('title') || '').trim(),
-                        x: r.x, y: r.y, width: r.width, height: r.height,
-                        disabled: !!e.disabled || e.getAttribute('aria-disabled') === 'true',
-                        visible: r.width > 0 && r.height > 0 &&
-                            s.display !== 'none' && s.visibility !== 'hidden' &&
-                            Number(s.opacity || 1) > 0
-                    };
-                """, e)
+                r = e.rect
+                info = {"tag": e.tag_name, "text": e.text, "x": r["x"], "y": r["y"], "width": r["width"], "height": r["height"], "disabled": not e.is_enabled(), "visible": e.is_displayed()}
                 log("候选按钮:", info)
-                if info and info["visible"] and info["width"] > 0 and info["height"] > 0 and not info["disabled"]:
+                if info["visible"] and info["width"]>0 and not info["disabled"]:
                     return info
             except Exception as ex:
                 log("候选异常:", str(ex))
@@ -106,7 +89,14 @@ def click_text(sb, text):
         sb.sleep(1)
     if not info:
         return False
-    return click_normal_button_by_system_mouse(sb,text)
+    try:
+        els=sb.driver.find_elements("xpath", f"//*[contains(normalize-space(.), {text!r})]")
+        for e in els:
+            if e.is_displayed() and e.rect["width"]>0:
+                e.click(); return True
+    except Exception as ex:
+        log("原生点击异常:",str(ex))
+    return False
 
 
 # ============================================================
@@ -547,24 +537,15 @@ def click_normal_button_by_system_mouse(sb, text):
         log("普通按钮仍处于禁用状态:", text)
         return False
 
-    try:
-        # Selenium WebDriver execute_script 支持标准 return；不要走 UC/CDP 的表达式执行路径。
-        scan = sb.driver.execute_script("""
-            return {
-                dpr: window.devicePixelRatio || 1,
-                outerWidth: window.outerWidth,
-                outerHeight: window.outerHeight,
-                innerWidth: window.innerWidth,
-                innerHeight: window.innerHeight
-            };
-        """)
-    except Exception as e:
-        log("读取浏览器窗口参数失败:", str(e))
-        return False
-
-    if not isinstance(scan, dict):
-        log("浏览器窗口参数无效，禁止使用视口坐标:", repr(scan))
-        return False
+    scan = sb.execute_script("""
+        ({
+            dpr: window.devicePixelRatio || 1,
+            outerWidth: window.outerWidth,
+            outerHeight: window.outerHeight,
+            innerWidth: window.innerWidth,
+            innerHeight: window.innerHeight
+        })
+    """)
 
     window_id = get_chrome_window()
     geometry = get_window_geometry(window_id)
