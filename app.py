@@ -66,59 +66,33 @@ def remain(sb):
 
 def find_text_element(sb, text):
     return sb.execute_script("""
-        (function(){ const target = arguments[0];
+        (function(){
+        const target = %s;
         const elements = [...document.querySelectorAll(
             'a,button,input[type=button],input[type=submit]'
         )];
-
         const el = elements.find(e => {
             const t = (e.innerText || e.value || '').trim();
             return t.includes(target);
         });
-
         if (!el) return null;
-
         const r = el.getBoundingClientRect();
-
         return {
             tag: el.tagName,
             text: (el.innerText || el.value || '').trim(),
-            x: r.x,
-            y: r.y,
-            width: r.width,
-            height: r.height,
+            x: r.x, y: r.y, width: r.width, height: r.height,
             disabled: !!el.disabled
         };
-    }).apply(null, arguments);
-    """, text)
+        })();
+    """ % json.dumps(text))
 
 
 def click_text(sb, text):
-    try:
-        result = sb.execute_script("""
-            (function(){ const target = arguments[0];
-            const elements = [...document.querySelectorAll(
-                'a,button,input[type=button],input[type=submit]'
-            )];
-
-            const el = elements.find(e => {
-                const t = (e.innerText || e.value || '').trim();
-                return t.includes(target);
-            });
-
-            if (!el || el.disabled) return false;
-
-            el.click();
-            return true;
-        }).apply(null, arguments);
-    """, text)
-
-        log("点击普通网页按钮:", text, "结果:", result)
-        return bool(result)
-
-    except Exception as e:
-        log("点击失败:", text, str(e))
+    info = find_text_element(sb, text)
+    if not info or info.get("disabled"):
+        log("点击普通网页按钮:", text, "结果: False")
         return False
+    return click_normal_button_by_system_mouse(sb, text)
 
 
 # ============================================================
@@ -580,8 +554,8 @@ def click_normal_button_by_system_mouse(sb, text):
     geometry = get_window_geometry(window_id)
 
     if not geometry:
-        log("无法获取浏览器窗口坐标，改用 Selenium 点击")
-        return click_text(sb, text)
+        log("无法获取浏览器窗口坐标")
+        return False
 
     dpr = scan.get("dpr", 1) or 1
 
