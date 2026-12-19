@@ -718,7 +718,7 @@ def main():
 
     kwargs=dict(uc=True,headless=False,agent="desktop",locale_code="zh-CN",chromium_arg="--no-sandbox,--disable-dev-shm-usage,--disable-gpu")
     if os.environ.get("IS_PROXY","false").lower()=="true":
-        kwargs["proxy"]=os.environ.get("PROXY_SERVER","").strip() or "http://127.0.0.1:1080"
+        kwargs["proxy"]=os.environ.get("PROXY_SERVER","").strip() or "socks5://127.0.0.1:1080"
         log("挂载代理:",kwargs["proxy"])
     with SB(**kwargs) as sb:
 
