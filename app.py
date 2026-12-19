@@ -67,12 +67,67 @@ def remain(sb):
 def find_text_element(sb, text):
     return sb.execute_script("""
         (function(){
-        const target = %s;
-        const elements = [...document.querySelectorAll('a,button,input[type=button],input[type=submit]')];
-        const matches = elements.filter(e => (e.innerText || e.value || '').trim().includes(target));
-        const infos = matches.map(e => { const r=e.getBoundingClientRect(); return {tag:e.tagName,text:(e.innerText||e.value||'').trim(),x:r.x,y:r.y,width:r.width,height:r.height,disabled:!!e.disabled,visible:r.width>0&&r.height>0}; });
-        console.log('matches', infos);
-        return infos.find(i => i.visible && !i.disabled) || null;
+            const target = %s;
+            const found = [];
+
+            function scanRoot(root, offsetX, offsetY, depth) {
+                if (!root || depth > 8) return;
+
+                const selector = 'a,button,input[type=button],input[type=submit],[role=button],[role=link],[role=submit]';
+                let elements = [];
+                try { elements = Array.from(root.querySelectorAll(selector)); } catch (e) {}
+
+                for (const e of elements) {
+                    const label = (e.innerText || e.value || e.getAttribute('aria-label') || e.getAttribute('title') || '').trim();
+                    if (!label.includes(target)) continue;
+
+                    const r = e.getBoundingClientRect();
+                    const style = e.ownerDocument.defaultView.getComputedStyle(e);
+                    const visible = r.width > 0 && r.height > 0 &&
+                        style.display !== 'none' && style.visibility !== 'hidden' &&
+                        Number(style.opacity || 1) > 0;
+                    found.push({
+                        tag: e.tagName,
+                        text: label,
+                        x: r.x + offsetX,
+                        y: r.y + offsetY,
+                        width: r.width,
+                        height: r.height,
+                        disabled: !!e.disabled || e.getAttribute('aria-disabled') === 'true',
+                        visible: visible,
+                        source: 'dom'
+                    });
+                }
+
+                let all = [];
+                try { all = Array.from(root.querySelectorAll('*')); } catch (e) {}
+                for (const host of all) {
+                    if (host.shadowRoot) {
+                        const hr = host.getBoundingClientRect();
+                        scanRoot(host.shadowRoot, offsetX + hr.x, offsetY + hr.y, depth + 1);
+                    }
+                    if (host.tagName === 'IFRAME') {
+                        try {
+                            const frameDoc = host.contentDocument;
+                            if (frameDoc) {
+                                const fr = host.getBoundingClientRect();
+                                scanRoot(frameDoc, offsetX + fr.x, offsetY + fr.y, depth + 1);
+                            }
+                        } catch (e) {
+                            found.push({
+                                tag: 'IFRAME',
+                                text: 'cross-origin iframe (inaccessible)',
+                                x: 0, y: 0, width: 0, height: 0,
+                                disabled: true, visible: false, source: 'iframe-diagnostic'
+                            });
+                        }
+                    }
+                }
+            }
+
+            scanRoot(document, 0, 0, 0);
+            console.log('button text matches', found);
+            return found.find(i => i.visible && !i.disabled && i.width > 0 && i.height > 0) || null;
         })();
     """ % json.dumps(text))
 
