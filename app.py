@@ -865,12 +865,9 @@ def main():
         if not click_normal_button_by_system_mouse(
             sb, "Continue & Renew"
         ):
-            log("系统鼠标操作失败，尝试 Selenium 普通按钮点击")
-
-            if not click_text(sb, "Continue & Renew"):
-                log("续期按钮点击失败")
-                save_screenshot(sb)
-                sys.exit(1)
+            log("电脑鼠标点击失败，停止续期")
+            save_screenshot(sb)
+            sys.exit(1)
 
         sb.sleep(6)
 
