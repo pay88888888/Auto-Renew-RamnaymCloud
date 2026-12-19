@@ -88,7 +88,13 @@ def find_text_element(sb, text):
 
 
 def click_text(sb, text):
-    info = find_text_element(sb, text)
+    info = None
+    for _ in range(10):
+        info = find_text_element(sb, text)
+        log("查找按钮:", text, info)
+        if info and not info.get("disabled"):
+            break
+        sb.sleep(1)
     if not info or info.get("disabled"):
         log("点击普通网页按钮:", text, "结果: False")
         return False
