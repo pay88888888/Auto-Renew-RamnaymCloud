@@ -64,38 +64,16 @@ def remain(sb):
 # 以下两个函数保持原样，不修改按钮定位逻辑
 # ============================================================
 
-def find_text_element(sb, text):
-    try:
-        els = sb.driver.find_elements("xpath", f"//*[contains(normalize-space(.), {text!r})]")
-        for e in els:
-            try:
-                r = e.rect
-                info = {"tag": e.tag_name, "text": e.text, "x": r["x"], "y": r["y"], "width": r["width"], "height": r["height"], "disabled": not e.is_enabled(), "visible": e.is_displayed()}
-                log("候选按钮:", info)
-                if info["visible"] and info["width"]>0 and not info["disabled"]:
-                    return info
-            except Exception as ex:
-                log("候选异常:", str(ex))
-    except Exception as ex:
-        log("查找异常:", str(ex))
-    return None
-
-
 def click_text(sb, text):
-    info=None
     for _ in range(10):
-        info=find_text_element(sb,text); log("查找按钮:",text,info)
-        if info: break
+        try:
+            ok = sb.execute_script("(function(t){const e=[...document.querySelectorAll('a,button,input')].find(x=>(x.innerText||x.value||'').trim().includes(t)&&x.getBoundingClientRect().width>0&&!x.disabled);if(e){e.click();return true}return false})(" + json.dumps(text) + ")")
+            log("点击按钮:", text, ok)
+            if ok:
+                return True
+        except Exception as ex:
+            log("点击异常:", str(ex))
         sb.sleep(1)
-    if not info:
-        return False
-    try:
-        els=sb.driver.find_elements("xpath", f"//*[contains(normalize-space(.), {text!r})]")
-        for e in els:
-            if e.is_displayed() and e.rect["width"]>0:
-                e.click(); return True
-    except Exception as ex:
-        log("原生点击异常:",str(ex))
     return False
 
 
