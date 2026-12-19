@@ -88,17 +88,22 @@ def find_text_element(sb, text):
 
 
 def click_text(sb, text):
-    info = None
-    for _ in range(10):
-        info = find_text_element(sb, text)
-        log("查找按钮:", text, info)
-        if info and not info.get("disabled"):
-            break
-        sb.sleep(1)
-    if not info or info.get("disabled"):
-        log("点击普通网页按钮:", text, "结果: False")
+    try:
+        result = sb.execute_script("""
+            (function(){
+            const target = %s;
+            const elements = [...document.querySelectorAll('a,button,input[type=button],input[type=submit]')];
+            const el = elements.find(e => (e.innerText || e.value || '').trim().includes(target));
+            if (!el || el.disabled) return false;
+            el.click();
+            return true;
+            })();
+        """ % json.dumps(text))
+        log("点击普通网页按钮:", text, "结果:", result)
+        return bool(result)
+    except Exception as e:
+        log("点击失败:", text, str(e))
         return False
-    return click_normal_button_by_system_mouse(sb, text)
 
 
 # ============================================================
