@@ -1,0 +1,54 @@
+name: App 自动检查
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "app.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-app:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v6
+
+      - name: 设置 Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: 安装运行依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install seleniumbase requests
+
+      - name: 检查 Python 语法
+        run: |
+          python -m py_compile app.py
+
+      - name: 检查关键配置
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          source = Path("app.py").read_text(encoding="utf-8")
+          required = [
+              "https://ramnaymcloud.com/login",
+              "https://ramnaymcloud.com/dashboard",
+              "Renew Free for 24 hours",
+              "Continue & Renew",
+          ]
+          missing = [item for item in required if item not in source]
+          if missing:
+              raise SystemExit("关键配置缺失: " + ", ".join(missing))
+          print("关键域名和续期按钮文本检查通过")
+          PY
+
+      - name: 检查依赖导入
+        run: |
+          python -c "import seleniumbase, requests; print('依赖导入正常')"
