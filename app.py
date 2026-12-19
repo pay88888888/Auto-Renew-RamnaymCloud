@@ -66,43 +66,20 @@ def remain(sb):
 
 def find_text_element(sb, text):
     try:
-        return sb.driver.execute_script("""
-            const target = arguments[0];
-            const selector = "a,button,input[type='button'],input[type='submit'],[role='button']";
-            const elements = [...document.querySelectorAll(selector)];
-            const matches = elements.filter(el => {
-                const label = (el.innerText || el.value || el.getAttribute("aria-label") || "").trim();
-                const rect = el.getBoundingClientRect();
-                const style = window.getComputedStyle(el);
-                return label.includes(target) &&
-                    rect.width > 0 && rect.height > 0 &&
-                    style.display !== "none" && style.visibility !== "hidden" &&
-                    !el.disabled && el.getAttribute("aria-disabled") !== "true";
-            });
-            if (!matches.length) return null;
-            const el = matches[0];
-            const rect = el.getBoundingClientRect();
-            return {
-                text: (el.innerText || el.value || "").trim(),
-                x: rect.x, y: rect.y,
-                width: rect.width, height: rect.height,
-                disabled: !!el.disabled,
-                tag: el.tagName,
-                count: matches.length
-            };
-        """, text)
+        return sb.execute_script("(function(t){const e=[...document.querySelectorAll('a,button,input')].find(x=>(x.innerText||x.value||'').trim().includes(t)&&x.getBoundingClientRect().width>0);if(!e)return null;const r=e.getBoundingClientRect();return{text:e.innerText,x:r.x,y:r.y,width:r.width,height:r.height,disabled:!!e.disabled}})(" + json.dumps(text) + ")")
     except Exception as ex:
-        log("查找异常:", str(ex))
-        return None
+        log("查找异常:", str(ex)); return None
 
 
 def click_text(sb, text):
-    for attempt in range(10):
-        log("系统鼠标点击尝试:", text, attempt + 1)
-        if click_normal_button_by_system_mouse(sb, text):
-            log("点击按钮:", text, True)
-            return True
-        log("点击按钮:", text, False)
+    for _ in range(10):
+        try:
+            ok = sb.execute_script("(function(t){const e=[...document.querySelectorAll('a,button,input')].find(x=>(x.innerText||x.value||'').trim().includes(t)&&x.getBoundingClientRect().width>0&&!x.disabled);if(e){e.click();return true}return false})(" + json.dumps(text) + ")")
+            log("点击按钮:", text, ok)
+            if ok:
+                return True
+        except Exception as ex:
+            log("点击异常:", str(ex))
         sb.sleep(1)
     return False
 
@@ -197,23 +174,10 @@ def system_click_normal_button(x, y):
         return False
 
     try:
-        r1 = subprocess.run(
-            ["xdotool", "mousemove", str(int(x)), str(int(y))],
-            capture_output=True, text=True, timeout=5
-        )
-        log("xdotool mousemove rc:", r1.returncode, r1.stderr)
-        if r1.returncode != 0:
-            log("鼠标移动失败，取消点击")
-            return False
-
-        r2 = subprocess.run(
-            ["xdotool", "click", "1"],
-            capture_output=True, text=True, timeout=5
-        )
-        log("xdotool click rc:", r2.returncode, r2.stderr)
-        if r2.returncode != 0:
-            log("系统鼠标点击命令失败")
-            return False
+        r1=subprocess.run(["xdotool","mousemove",str(int(x)),str(int(y))],capture_output=True,text=True,timeout=5)
+        log("xdotool mousemove rc:",r1.returncode,r1.stderr)
+        r2=subprocess.run(["xdotool","click","1"],capture_output=True,text=True,timeout=5)
+        log("xdotool click rc:",r2.returncode,r2.stderr)
 
         log("系统鼠标点击普通网页按钮:", x, y)
         return True
@@ -330,27 +294,6 @@ TURNSTILE_SCAN_JS = r"""
 
     const dpr = window.devicePixelRatio || 1;
 
-    const cfScripts = [...document.scripts]
-        .filter(s => (s.src || "").toLowerCase().includes("challenges.cloudflare.com") ||
-                     (s.src || "").toLowerCase().includes("turnstile"))
-        .map(s => ({
-            src: s.src,
-            async: !!s.async,
-            defer: !!s.defer,
-            type: s.type || "",
-            readyState: s.readyState || "unknown"
-        }));
-
-    const cfResources = performance.getEntriesByType("resource")
-        .filter(r => r.name.toLowerCase().includes("challenges.cloudflare.com") ||
-                     r.name.toLowerCase().includes("turnstile"))
-        .map(r => ({
-            name: r.name,
-            duration: r.duration,
-            transferSize: r.transferSize || 0,
-            responseEnd: r.responseEnd
-        }));
-
     const metrics = {
         url: location.href,
         title: document.title,
@@ -385,10 +328,6 @@ TURNSTILE_SCAN_JS = r"""
         turnstileCount: results.filter(x => x.isTurnstile).length,
         responseCount: results.filter(x => x.isResponse).length,
         inaccessible: results.length === 0,
-        turnstileGlobal: typeof window.turnstile,
-        turnstileCallback: typeof window.onRamnaymTurnstileLoad,
-        cfScripts: cfScripts,
-        cfResources: cfResources,
         items: results
     };
 })();
@@ -502,10 +441,7 @@ def calculate_screen_coordinates(sb, scan):
 
 def diagnose_turnstile(sb):
     try:
-        result = sb.driver.execute_script("return " + TURNSTILE_SCAN_JS)
-        if not isinstance(result, dict):
-            log("CF 页面诊断未返回有效数据")
-            return None
+        result = sb.execute_script(TURNSTILE_SCAN_JS)
         result = calculate_screen_coordinates(sb, result)
 
         save_json(result)
@@ -526,10 +462,6 @@ def diagnose_turnstile(sb):
         log("发现 iframe 数量:", result.get("iframeCount"))
         log("发现 CF 相关元素:", result.get("turnstileCount"))
         log("发现响应字段:", result.get("responseCount"))
-        log("Turnstile 全局对象:", result.get("turnstileGlobal"))
-        log("页面回调函数:", result.get("turnstileCallback"))
-        log("Cloudflare 脚本:", json.dumps(result.get("cfScripts", []), ensure_ascii=False))
-        log("Cloudflare 资源加载:", json.dumps(result.get("cfResources", []), ensure_ascii=False))
         log("是否没有发现元素:", result.get("inaccessible"))
 
         for item in result.get("items", []):
@@ -590,28 +522,21 @@ def click_normal_button_by_system_mouse(sb, text):
         log("普通按钮仍处于禁用状态:", text)
         return False
 
-    scan = sb.driver.execute_script("""
-        return {
+    scan = sb.execute_script("""
+        ({
             dpr: window.devicePixelRatio || 1,
             outerWidth: window.outerWidth,
             outerHeight: window.outerHeight,
             innerWidth: window.innerWidth,
             innerHeight: window.innerHeight
-        };
+        })
     """)
-    if not isinstance(scan, dict):
-        log("无法读取浏览器视口参数，取消系统鼠标点击:", text)
-        return False
 
     window_id = get_chrome_window()
     geometry = get_window_geometry(window_id)
 
     if not geometry:
         log("无法获取浏览器窗口坐标"); return False
-
-    if geometry.get("X") is None or geometry.get("Y") is None:
-        log("浏览器窗口缺少 X/Y 坐标，取消点击:", text)
-        return False
 
     dpr = scan.get("dpr", 1) or 1
 
@@ -884,6 +809,11 @@ def main():
                 log("执行第", i, "秒 CF 页面诊断")
                 diagnose_turnstile(sb)
                 save_screenshot(sb)
+                try:
+                    sb.uc_gui_click_captcha()
+                    log("已尝试 uc_gui_click_captcha")
+                except Exception as ex:
+                    log("uc_gui_click_captcha 异常:", str(ex))
 
             # 只有真人验证完成、网站按钮解除禁用后才继续
             if state and not state.get("disabled"):
@@ -904,9 +834,7 @@ def main():
         # 11. 点击网站正常续期按钮
         log("真人验证已通过，点击 Continue & Renew")
 
-        if not click_normal_button_by_system_mouse(
-            sb, "Continue & Renew"
-        ):
+        if not click_text(sb, "Continue & Renew"):
             log("电脑鼠标点击失败，停止续期")
             save_screenshot(sb)
             sys.exit(1)
