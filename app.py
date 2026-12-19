@@ -185,17 +185,10 @@ def system_click_normal_button(x, y):
         return False
 
     try:
-        subprocess.run(
-            ["xdotool", "mousemove", str(int(x)), str(int(y))],
-            check=True,
-            timeout=5
-        )
-
-        subprocess.run(
-            ["xdotool", "click", "1"],
-            check=True,
-            timeout=5
-        )
+        r1=subprocess.run(["xdotool","mousemove",str(int(x)),str(int(y))],capture_output=True,text=True,timeout=5)
+        log("xdotool mousemove rc:",r1.returncode,r1.stderr)
+        r2=subprocess.run(["xdotool","click","1"],capture_output=True,text=True,timeout=5)
+        log("xdotool click rc:",r2.returncode,r2.stderr)
 
         log("系统鼠标点击普通网页按钮:", x, y)
         return True
@@ -579,6 +572,8 @@ def click_normal_button_by_system_mouse(sb, text):
         (info["y"] + info["height"] / 2) * dpr
     )
 
+    log("普通按钮视口坐标:", info)
+    log("Chrome窗口:", window_id, geometry)
     log("普通按钮系统坐标:", text, "X =", x, "Y =", y)
 
     return system_click_normal_button(x, y)
