@@ -64,6 +64,13 @@ def remain(sb):
 # 以下两个函数保持原样，不修改按钮定位逻辑
 # ============================================================
 
+def find_text_element(sb, text):
+    try:
+        return sb.execute_script("(function(t){const e=[...document.querySelectorAll('a,button,input')].find(x=>(x.innerText||x.value||'').trim().includes(t)&&x.getBoundingClientRect().width>0);if(!e)return null;const r=e.getBoundingClientRect();return{text:e.innerText,x:r.x,y:r.y,width:r.width,height:r.height,disabled:!!e.disabled}})(" + json.dumps(text) + ")")
+    except Exception as ex:
+        log("查找异常:", str(ex)); return None
+
+
 def click_text(sb, text):
     for _ in range(10):
         try:
@@ -767,9 +774,7 @@ def main():
 
         if normal_button:
             log("发现 Continue to Renew Hosting")
-            click_normal_button_by_system_mouse(
-                sb, "Continue to Renew Hosting"
-            )
+            click_text(sb, "Continue to Renew Hosting")
             sb.sleep(5)
         else:
             log("当前页面没有 Continue to Renew Hosting")
