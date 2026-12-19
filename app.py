@@ -11,7 +11,7 @@ from seleniumbase import SB
 
 
 # ============================================================
-# 配置：保留原来的账号密码和服务 ID
+# 配置：保持原来的账号密码和服务 ID
 # ============================================================
 
 USERNAME = os.getenv("USERNAME", "")
@@ -61,6 +61,7 @@ def remain(sb):
 
 # ============================================================
 # 普通网页元素定位
+# 以下两个函数保持原样，不修改按钮定位逻辑
 # ============================================================
 
 def find_text_element(sb, text):
@@ -177,7 +178,7 @@ def get_window_geometry(window_id):
 def system_move_mouse(x, y):
     """
     系统鼠标移动。
-    仅用于普通网页区域的坐标定位测试，
+    仅用于普通网页区域的坐标诊断。
     不用于点击 Cloudflare 验证框。
     """
     if not shutil.which("xdotool"):
@@ -229,7 +230,11 @@ def system_click_normal_button(x, y):
 
 
 # ============================================================
-# iframe + Shadow DOM + 元素尺寸 + 屏幕坐标诊断
+# CF 诊断 JS
+# 1. 查找 iframe
+# 2. 查找开放 Shadow DOM
+# 3. 获取元素尺寸
+# 4. 输出视口坐标
 # ============================================================
 
 TURNSTILE_SCAN_JS = r"""
@@ -269,42 +274,58 @@ return (() => {
             try {
                 const tag = el.tagName || "";
                 const id = el.id || "";
+
                 const cls = typeof el.className === "string"
                     ? el.className : "";
 
                 const src = el.getAttribute("src") || "";
                 const title = el.getAttribute("title") || "";
+                const name = el.getAttribute("name") || "";
 
                 const text = (
-                    id + " " + cls + " " + src + " " + title
+                    id + " " + cls + " " + src + " " +
+                    title + " " + name
                 ).toLowerCase();
 
                 const isIframe = tag === "IFRAME";
+
                 const isTurnstile =
                     text.includes("turnstile") ||
                     text.includes("challenges.cloudflare.com") ||
-                    text.includes("cf-chl");
+                    text.includes("cf-chl") ||
+                    text.includes("cloudflare");
 
                 const isResponse =
-                    el.name === "cf-turnstile-response" ||
+                    name === "cf-turnstile-response" ||
                     id.includes("cf-turnstile-response");
 
+                // 所有 iframe 都记录，方便检查页面结构
                 if (isIframe || isTurnstile || isResponse) {
+                    const rect = rectOf(el);
+
                     results.push({
                         tag: tag,
                         id: id,
                         className: cls,
                         src: src,
                         title: title,
+                        name: name,
                         path: path,
-                        rect: rectOf(el),
+                        isIframe: isIframe,
+                        isTurnstile: isTurnstile,
+                        isResponse: isResponse,
+                        rect: rect,
                         responseValueLength:
                             isResponse ? (el.value || "").length : null
                     });
                 }
 
+                // 递归检查开放 Shadow DOM
                 if (el.shadowRoot) {
-                    scan(el.shadowRoot, path + " > shadowRoot");
+                    scan(
+                        el.shadowRoot,
+                        path + " > " + tag.toLowerCase() + " > shadowRoot"
+                    );
                 }
 
             } catch (e) {}
@@ -345,6 +366,9 @@ return (() => {
         timestamp: new Date().toISOString(),
         metrics: metrics,
         count: results.length,
+        iframeCount: results.filter(x => x.isIframe).length,
+        turnstileCount: results.filter(x => x.isTurnstile).length,
+        responseCount: results.filter(x => x.isResponse).length,
         inaccessible: results.length === 0,
         items: results
     };
@@ -352,19 +376,17 @@ return (() => {
 """
 
 
+# ============================================================
+# 计算屏幕坐标
+# 注意：这里计算的是候选坐标，不代表已验证准确
+# ============================================================
+
 def calculate_screen_coordinates(sb, scan):
-    """
-    计算元素中心点对应的 X11 屏幕坐标。
-
-    注意：
-    不同浏览器窗口装饰、显示缩放和虚拟显示环境可能造成偏差。
-    因此同时保存计算依据和窗口几何信息。
-    """
-
-    if not scan or not scan.get("items"):
+    if not scan:
         return scan
 
     metrics = scan.get("metrics", {})
+    items = scan.get("items", [])
 
     window_id = get_chrome_window()
     geometry = get_window_geometry(window_id)
@@ -403,7 +425,7 @@ def calculate_screen_coordinates(sb, scan):
 
     calculated = []
 
-    for item in scan["items"]:
+    for item in items:
         rect = item.get("rect", {})
 
         if not rect.get("visible"):
@@ -433,6 +455,9 @@ def calculate_screen_coordinates(sb, scan):
             "tag": item.get("tag"),
             "id": item.get("id"),
             "src": item.get("src"),
+            "path": item.get("path"),
+            "isIframe": item.get("isIframe"),
+            "isTurnstile": item.get("isTurnstile"),
             "x": screen_x,
             "y": screen_y,
             "width": rect.get("width"),
@@ -452,6 +477,10 @@ def calculate_screen_coordinates(sb, scan):
     return scan
 
 
+# ============================================================
+# CF 诊断：输出日志、坐标、JSON
+# ============================================================
+
 def diagnose_turnstile(sb):
     try:
         result = sb.execute_script(TURNSTILE_SCAN_JS)
@@ -459,22 +488,56 @@ def diagnose_turnstile(sb):
 
         save_json(result)
 
-        log("========== CF 坐标诊断 ==========")
-        log("页面:", result.get("metrics", {}).get("url"))
-        log("发现元素数量:", result.get("count"))
-        log("是否无法访问 DOM:", result.get("inaccessible"))
-
+        metrics = result.get("metrics", {})
         calculation = result.get("coordinate_calculation", {})
+
+        log("========== CF 坐标诊断 ==========")
+        log("页面:", metrics.get("url"))
+        log("页面标题:", metrics.get("title"))
+        log("视口尺寸:",
+            metrics.get("innerWidth"),
+            "x",
+            metrics.get("innerHeight"))
+        log("DPR:", metrics.get("devicePixelRatio"))
+
+        log("发现元素数量:", result.get("count"))
+        log("发现 iframe 数量:", result.get("iframeCount"))
+        log("发现 CF 相关元素:", result.get("turnstileCount"))
+        log("发现响应字段:", result.get("responseCount"))
+        log("是否没有发现元素:", result.get("inaccessible"))
+
+        for item in result.get("items", []):
+            rect = item.get("rect", {})
+            coords = item.get("screen_coordinates", {})
+
+            log(
+                "元素:",
+                item.get("tag"),
+                "ID:",
+                item.get("id"),
+                "iframe:",
+                item.get("isIframe"),
+                "CF相关:",
+                item.get("isTurnstile"),
+                "尺寸:",
+                rect.get("width"),
+                "x",
+                rect.get("height"),
+                "视口位置:",
+                rect.get("x"),
+                rect.get("y"),
+                "屏幕候选坐标:",
+                coords.get("center_x"),
+                coords.get("center_y")
+            )
+
+            if item.get("src"):
+                log("iframe/src:", item.get("src"))
+
         log("坐标计算成功:", calculation.get("success"))
 
-        for item in calculation.get("calculated_items", []):
-            log(
-                "元素坐标:",
-                item.get("tag"),
-                "X =", item.get("x"),
-                "Y =", item.get("y"),
-                "尺寸 =", item.get("width"), "x", item.get("height")
-            )
+        if not calculation.get("success"):
+            log("坐标计算原因:", calculation.get("reason"))
 
         log("================================")
 
@@ -487,14 +550,10 @@ def diagnose_turnstile(sb):
 
 # ============================================================
 # 普通按钮系统鼠标坐标点击
+# 保留原来的按钮定位方式
 # ============================================================
 
 def click_normal_button_by_system_mouse(sb, text):
-    """
-    用系统鼠标点击普通网页按钮。
-    只允许在按钮明确存在且未禁用时调用。
-    """
-
     info = find_text_element(sb, text)
 
     if not info:
@@ -551,6 +610,7 @@ def click_normal_button_by_system_mouse(sb, text):
 
 # ============================================================
 # 页面等待与广告跳转处理
+# 保留原来的逻辑
 # ============================================================
 
 def wait_page(sb, seconds=WAIT_PAGE_SECONDS):
@@ -604,7 +664,8 @@ def wait_renew_page(sb, saved_url):
 
 
 # ============================================================
-# Cloudflare 按钮状态
+# CF 续期按钮状态
+# 保留原来的按钮文字和查找方式
 # ============================================================
 
 def get_continue_button_state(sb):
@@ -698,6 +759,7 @@ def main():
         sb.sleep(3)
 
         # 3. Manage project
+        # 原按钮定位方式不变
         log("点击 Manage project")
 
         if not click_text(sb, "Manage project"):
@@ -712,7 +774,8 @@ def main():
 
         save_screenshot(sb)
 
-        # 4. 点击 Renew Free for 24 hours
+        # 4. Renew Free for 24 hours
+        # 原按钮定位方式不变
         log("点击 Renew Free for 24 hours")
 
         if not click_text(sb, "Renew Free for 24 hours"):
@@ -731,8 +794,8 @@ def main():
 
         save_screenshot(sb)
 
-        # 7. 如果页面有 Continue to Renew Hosting，
-        #    使用普通网页按钮操作进入验证页面
+        # 7. Continue to Renew Hosting
+        # 原按钮定位方式不变
         normal_button = find_text_element(
             sb, "Continue to Renew Hosting"
         )
@@ -749,7 +812,7 @@ def main():
 
         save_screenshot(sb)
 
-        # 8. iframe / Shadow DOM / 尺寸 / 坐标诊断
+        # 8. 第一次 CF 诊断
         diagnose_turnstile(sb)
 
         # 9. 等待真人完成 CF 验证
@@ -771,8 +834,9 @@ def main():
             else:
                 log(f"CF 等待 {i}s: 尚未找到续期按钮")
 
-            # 每 20 秒重新获取坐标和截图
+            # 每 20 秒重新诊断 iframe、Shadow DOM 和坐标
             if i % 20 == 0:
+                log("执行第", i, "秒 CF 页面诊断")
                 diagnose_turnstile(sb)
                 save_screenshot(sb)
 
@@ -799,6 +863,7 @@ def main():
             sb, "Continue & Renew"
         ):
             log("系统鼠标操作失败，尝试 Selenium 普通按钮点击")
+
             if not click_text(sb, "Continue & Renew"):
                 log("续期按钮点击失败")
                 save_screenshot(sb)
@@ -817,7 +882,7 @@ def main():
         log("续期前:", before)
         log("续期后:", after)
 
-        # 13. 保存最终诊断
+        # 13. 最终诊断
         diagnose_turnstile(sb)
         save_screenshot(sb)
 
