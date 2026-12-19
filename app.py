@@ -330,6 +330,27 @@ TURNSTILE_SCAN_JS = r"""
 
     const dpr = window.devicePixelRatio || 1;
 
+    const cfScripts = [...document.scripts]
+        .filter(s => (s.src || "").toLowerCase().includes("challenges.cloudflare.com") ||
+                     (s.src || "").toLowerCase().includes("turnstile"))
+        .map(s => ({
+            src: s.src,
+            async: !!s.async,
+            defer: !!s.defer,
+            type: s.type || "",
+            readyState: s.readyState || "unknown"
+        }));
+
+    const cfResources = performance.getEntriesByType("resource")
+        .filter(r => r.name.toLowerCase().includes("challenges.cloudflare.com") ||
+                     r.name.toLowerCase().includes("turnstile"))
+        .map(r => ({
+            name: r.name,
+            duration: r.duration,
+            transferSize: r.transferSize || 0,
+            responseEnd: r.responseEnd
+        }));
+
     const metrics = {
         url: location.href,
         title: document.title,
@@ -364,6 +385,10 @@ TURNSTILE_SCAN_JS = r"""
         turnstileCount: results.filter(x => x.isTurnstile).length,
         responseCount: results.filter(x => x.isResponse).length,
         inaccessible: results.length === 0,
+        turnstileGlobal: typeof window.turnstile,
+        turnstileCallback: typeof window.onRamnaymTurnstileLoad,
+        cfScripts: cfScripts,
+        cfResources: cfResources,
         items: results
     };
 })();
@@ -501,6 +526,10 @@ def diagnose_turnstile(sb):
         log("发现 iframe 数量:", result.get("iframeCount"))
         log("发现 CF 相关元素:", result.get("turnstileCount"))
         log("发现响应字段:", result.get("responseCount"))
+        log("Turnstile 全局对象:", result.get("turnstileGlobal"))
+        log("页面回调函数:", result.get("turnstileCallback"))
+        log("Cloudflare 脚本:", json.dumps(result.get("cfScripts", []), ensure_ascii=False))
+        log("Cloudflare 资源加载:", json.dumps(result.get("cfResources", []), ensure_ascii=False))
         log("是否没有发现元素:", result.get("inaccessible"))
 
         for item in result.get("items", []):
