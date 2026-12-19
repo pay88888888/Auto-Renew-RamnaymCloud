@@ -68,42 +68,24 @@ def find_text_element(sb, text):
     return sb.execute_script("""
         (function(){
         const target = %s;
-        const elements = [...document.querySelectorAll(
-            'a,button,input[type=button],input[type=submit]'
-        )];
-        const el = elements.find(e => {
-            const t = (e.innerText || e.value || '').trim();
-            return t.includes(target);
-        });
-        if (!el) return null;
-        const r = el.getBoundingClientRect();
-        return {
-            tag: el.tagName,
-            text: (el.innerText || el.value || '').trim(),
-            x: r.x, y: r.y, width: r.width, height: r.height,
-            disabled: !!el.disabled
-        };
+        const elements = [...document.querySelectorAll('a,button,input[type=button],input[type=submit]')];
+        const matches = elements.filter(e => (e.innerText || e.value || '').trim().includes(target));
+        const infos = matches.map(e => { const r=e.getBoundingClientRect(); return {tag:e.tagName,text:(e.innerText||e.value||'').trim(),x:r.x,y:r.y,width:r.width,height:r.height,disabled:!!e.disabled,visible:r.width>0&&r.height>0}; });
+        console.log('matches', infos);
+        return infos.find(i => i.visible && !i.disabled) || null;
         })();
     """ % json.dumps(text))
 
 
 def click_text(sb, text):
-    try:
-        result = sb.execute_script("""
-            (function(){
-            const target = %s;
-            const elements = [...document.querySelectorAll('a,button,input[type=button],input[type=submit]')];
-            const el = elements.find(e => (e.innerText || e.value || '').trim().includes(target));
-            if (!el || el.disabled) return false;
-            el.click();
-            return true;
-            })();
-        """ % json.dumps(text))
-        log("点击普通网页按钮:", text, "结果:", result)
-        return bool(result)
-    except Exception as e:
-        log("点击失败:", text, str(e))
-        return False
+    info=None
+    for _ in range(10):
+        info=find_text_element(sb,text); log("查找按钮:",text,info)
+        if info: break
+        sb.sleep(1)
+    if not info:
+        log("点击普通网页按钮:",text,"结果: False"); return False
+    return click_normal_button_by_system_mouse(sb,text)
 
 
 # ============================================================
@@ -558,8 +540,7 @@ def click_normal_button_by_system_mouse(sb, text):
     geometry = get_window_geometry(window_id)
 
     if not geometry:
-        log("无窗口几何，直接用视口坐标")
-        return system_click_normal_button(info["x"]+info["width"]/2, info["y"]+info["height"]/2)
+        log("无法获取浏览器窗口坐标"); return False
 
     dpr = scan.get("dpr", 1) or 1
 
