@@ -66,7 +66,7 @@ def remain(sb):
 
 def find_text_element(sb, text):
     return sb.execute_script("""
-        return (function(){ const target = arguments[0];
+        (function(){ const target = arguments[0];
         const elements = [...document.querySelectorAll(
             'a,button,input[type=button],input[type=submit]'
         )];
@@ -96,7 +96,7 @@ def find_text_element(sb, text):
 def click_text(sb, text):
     try:
         result = sb.execute_script("""
-            return (function(){ const target = arguments[0];
+            (function(){ const target = arguments[0];
             const elements = [...document.querySelectorAll(
                 'a,button,input[type=button],input[type=submit]'
             )];
@@ -240,7 +240,7 @@ def system_click_normal_button(x, y):
 # ============================================================
 
 TURNSTILE_SCAN_JS = r"""
-return (() => {
+(() => {
     const results = [];
     const visited = new Set();
 
@@ -567,13 +567,13 @@ def click_normal_button_by_system_mouse(sb, text):
         return False
 
     scan = sb.execute_script("""
-        return {
+        ({
             dpr: window.devicePixelRatio || 1,
             outerWidth: window.outerWidth,
             outerHeight: window.outerHeight,
             innerWidth: window.innerWidth,
             innerHeight: window.innerHeight
-        };
+        })
     """)
 
     window_id = get_chrome_window()
@@ -673,7 +673,7 @@ def wait_renew_page(sb, saved_url):
 def get_continue_button_state(sb):
     try:
         return sb.execute_script("""
-            return (function(){ const buttons = [...document.querySelectorAll('button')];
+            (function(){ const buttons = [...document.querySelectorAll('button')];
 
             const b = buttons.find(x =>
                 (x.innerText || '').includes('Continue & Renew')
