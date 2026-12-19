@@ -66,20 +66,43 @@ def remain(sb):
 
 def find_text_element(sb, text):
     try:
-        return sb.execute_script("(function(t){const e=[...document.querySelectorAll('a,button,input')].find(x=>(x.innerText||x.value||'').trim().includes(t)&&x.getBoundingClientRect().width>0);if(!e)return null;const r=e.getBoundingClientRect();return{text:e.innerText,x:r.x,y:r.y,width:r.width,height:r.height,disabled:!!e.disabled}})(" + json.dumps(text) + ")")
+        return sb.driver.execute_script("""
+            const target = arguments[0];
+            const selector = "a,button,input[type='button'],input[type='submit'],[role='button']";
+            const elements = [...document.querySelectorAll(selector)];
+            const matches = elements.filter(el => {
+                const label = (el.innerText || el.value || el.getAttribute("aria-label") || "").trim();
+                const rect = el.getBoundingClientRect();
+                const style = window.getComputedStyle(el);
+                return label.includes(target) &&
+                    rect.width > 0 && rect.height > 0 &&
+                    style.display !== "none" && style.visibility !== "hidden" &&
+                    !el.disabled && el.getAttribute("aria-disabled") !== "true";
+            });
+            if (!matches.length) return null;
+            const el = matches[0];
+            const rect = el.getBoundingClientRect();
+            return {
+                text: (el.innerText || el.value || "").trim(),
+                x: rect.x, y: rect.y,
+                width: rect.width, height: rect.height,
+                disabled: !!el.disabled,
+                tag: el.tagName,
+                count: matches.length
+            };
+        """, text)
     except Exception as ex:
-        log("查找异常:", str(ex)); return None
+        log("查找异常:", str(ex))
+        return None
 
 
 def click_text(sb, text):
-    for _ in range(10):
-        try:
-            ok = sb.execute_script("(function(t){const e=[...document.querySelectorAll('a,button,input')].find(x=>(x.innerText||x.value||'').trim().includes(t)&&x.getBoundingClientRect().width>0&&!x.disabled);if(e){e.click();return true}return false})(" + json.dumps(text) + ")")
-            log("点击按钮:", text, ok)
-            if ok:
-                return True
-        except Exception as ex:
-            log("点击异常:", str(ex))
+    for attempt in range(10):
+        log("系统鼠标点击尝试:", text, attempt + 1)
+        if click_normal_button_by_system_mouse(sb, text):
+            log("点击按钮:", text, True)
+            return True
+        log("点击按钮:", text, False)
         sb.sleep(1)
     return False
 
@@ -174,10 +197,23 @@ def system_click_normal_button(x, y):
         return False
 
     try:
-        r1=subprocess.run(["xdotool","mousemove",str(int(x)),str(int(y))],capture_output=True,text=True,timeout=5)
-        log("xdotool mousemove rc:",r1.returncode,r1.stderr)
-        r2=subprocess.run(["xdotool","click","1"],capture_output=True,text=True,timeout=5)
-        log("xdotool click rc:",r2.returncode,r2.stderr)
+        r1 = subprocess.run(
+            ["xdotool", "mousemove", str(int(x)), str(int(y))],
+            capture_output=True, text=True, timeout=5
+        )
+        log("xdotool mousemove rc:", r1.returncode, r1.stderr)
+        if r1.returncode != 0:
+            log("鼠标移动失败，取消点击")
+            return False
+
+        r2 = subprocess.run(
+            ["xdotool", "click", "1"],
+            capture_output=True, text=True, timeout=5
+        )
+        log("xdotool click rc:", r2.returncode, r2.stderr)
+        if r2.returncode != 0:
+            log("系统鼠标点击命令失败")
+            return False
 
         log("系统鼠标点击普通网页按钮:", x, y)
         return True
@@ -441,7 +477,10 @@ def calculate_screen_coordinates(sb, scan):
 
 def diagnose_turnstile(sb):
     try:
-        result = sb.execute_script(TURNSTILE_SCAN_JS)
+        result = sb.driver.execute_script("return " + TURNSTILE_SCAN_JS)
+        if not isinstance(result, dict):
+            log("CF 页面诊断未返回有效数据")
+            return None
         result = calculate_screen_coordinates(sb, result)
 
         save_json(result)
@@ -522,21 +561,28 @@ def click_normal_button_by_system_mouse(sb, text):
         log("普通按钮仍处于禁用状态:", text)
         return False
 
-    scan = sb.execute_script("""
-        ({
+    scan = sb.driver.execute_script("""
+        return {
             dpr: window.devicePixelRatio || 1,
             outerWidth: window.outerWidth,
             outerHeight: window.outerHeight,
             innerWidth: window.innerWidth,
             innerHeight: window.innerHeight
-        })
+        };
     """)
+    if not isinstance(scan, dict):
+        log("无法读取浏览器视口参数，取消系统鼠标点击:", text)
+        return False
 
     window_id = get_chrome_window()
     geometry = get_window_geometry(window_id)
 
     if not geometry:
         log("无法获取浏览器窗口坐标"); return False
+
+    if geometry.get("X") is None or geometry.get("Y") is None:
+        log("浏览器窗口缺少 X/Y 坐标，取消点击:", text)
+        return False
 
     dpr = scan.get("dpr", 1) or 1
 
