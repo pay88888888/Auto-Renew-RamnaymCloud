@@ -200,7 +200,7 @@ def system_click_normal_button(x, y):
 # ============================================================
 
 TURNSTILE_SCAN_JS = r"""
-return (() => {
+(() => {
     const results = [];
     const visited = new Set();
 
@@ -527,7 +527,7 @@ def click_normal_button_by_system_mouse(sb, text):
         return False
 
     scan = sb.execute_script("""
-        return ({
+        ({
             dpr: window.devicePixelRatio || 1,
             outerWidth: window.outerWidth,
             outerHeight: window.outerHeight,
@@ -634,7 +634,7 @@ def wait_renew_page(sb, saved_url):
 def get_continue_button_state(sb):
     try:
         return sb.execute_script("""
-            return (function(){ const buttons = [...document.querySelectorAll('button')];
+            (function(){ const buttons = [...document.querySelectorAll('button')];
 
             const b = buttons.find(x =>
                 (x.innerText || '').includes('Continue & Renew')
