@@ -44,7 +44,7 @@ jobs:
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           NODE_LINK: ${{ secrets.NODE_LINK }}
           IS_PROXY: "true"
-          PROXY_SERVER: http://127.0.0.1:1080
+          PROXY_SERVER: socks5://127.0.0.1:1080
         run: |
           xvfb-run --auto-servernum python3 app.py
       - name: 清理进程
