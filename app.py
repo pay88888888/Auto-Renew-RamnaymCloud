@@ -547,8 +547,8 @@ def click_normal_button_by_system_mouse(sb, text):
     geometry = get_window_geometry(window_id)
 
     if not geometry:
-        log("无法获取浏览器窗口坐标")
-        return False
+        log("无窗口几何，直接用视口坐标")
+        return system_click_normal_button(info["x"]+info["width"]/2, info["y"]+info["height"]/2)
 
     dpr = scan.get("dpr", 1) or 1
 
