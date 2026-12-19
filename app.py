@@ -811,6 +811,8 @@ def main():
                 save_screenshot(sb)
                 try:
                     sb.uc_gui_click_captcha()
+                    import subprocess as sp
+                    sp.run(["xdotool","mousemove","510","345","click","1"])
                     log("已尝试 uc_gui_click_captcha")
                 except Exception as ex:
                     log("uc_gui_click_captcha 异常:", str(ex))
