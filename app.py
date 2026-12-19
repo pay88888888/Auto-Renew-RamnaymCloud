@@ -712,7 +712,7 @@ def main():
         uc=True,
         headless=False,
         agent="desktop",
-        locale_code="zh-CN"
+        locale_code="zh-CN", chromium_arg="--no-sandbox,--disable-dev-shm-usage,--disable-gpu"
     ) as sb:
 
         # 1. 登录
