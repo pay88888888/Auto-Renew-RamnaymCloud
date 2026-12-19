@@ -66,7 +66,7 @@ def remain(sb):
 
 def find_text_element(sb, text):
     return sb.execute_script("""
-        const target = arguments[0];
+        return (function(){ const target = arguments[0];
         const elements = [...document.querySelectorAll(
             'a,button,input[type=button],input[type=submit]'
         )];
@@ -89,13 +89,14 @@ def find_text_element(sb, text):
             height: r.height,
             disabled: !!el.disabled
         };
+    }).apply(null, arguments);
     """, text)
 
 
 def click_text(sb, text):
     try:
         result = sb.execute_script("""
-            const target = arguments[0];
+            return (function(){ const target = arguments[0];
             const elements = [...document.querySelectorAll(
                 'a,button,input[type=button],input[type=submit]'
             )];
@@ -109,7 +110,8 @@ def click_text(sb, text):
 
             el.click();
             return true;
-        """, text)
+        }).apply(null, arguments);
+    """, text)
 
         log("点击普通网页按钮:", text, "结果:", result)
         return bool(result)
@@ -671,7 +673,7 @@ def wait_renew_page(sb, saved_url):
 def get_continue_button_state(sb):
     try:
         return sb.execute_script("""
-            const buttons = [...document.querySelectorAll('button')];
+            return (function(){ const buttons = [...document.querySelectorAll('button')];
 
             const b = buttons.find(x =>
                 (x.innerText || '').includes('Continue & Renew')
@@ -690,6 +692,7 @@ def get_continue_button_state(sb):
                 height: r.height,
                 visible: r.width > 0 && r.height > 0
             };
+            })();
         """)
     except Exception as e:
         log("读取续期按钮状态失败:", str(e))
